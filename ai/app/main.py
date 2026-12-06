@@ -5,6 +5,7 @@
 """
 
 import logging
+import re
 import time
 from contextlib import asynccontextmanager
 from typing import Literal
@@ -192,7 +193,7 @@ async def judge_question(body: QuestionRequest, request: Request) -> QuestionRes
     result = _validate(QuestionJudgement, completion)
     spent = _with_ai_ms(completion.metrics(), request)
     # 반려(INVALID_*)는 명제를 보여 주지 않는다. 모델이 채워 보내도 비운다.
-    proposition = "" if result.answer.startswith("INVALID_") else result.proposition.strip()
+    proposition = "" if result.answer.startswith("INVALID_") else re.sub(r"^이 사건(에서는|에서|에는|에)\s*,?\s*", "", result.proposition.strip())
     log.info("[%s] Q: %s → %s (명제: %s) / %s [%s]", scenario.slug, body.question, result.answer, proposition,
              result.reason, _cost(spent), extra={"scenario": scenario.slug, "answer": result.answer, **_log_fields(spent)})
     return QuestionResult(answer=result.answer, proposition=proposition, reason=result.reason,

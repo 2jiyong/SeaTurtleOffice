@@ -48,13 +48,22 @@ def test_every_uses_id_exists_in_world(content):
     assert content.missing_uses() == {}
 
 
-def test_prompt_carries_truth_and_used_details(content):
+def test_prompt_carries_truth_but_not_detail_docs(content):
     s = content.scenario("boys-order")
     prompt = JudgePrompts(content, 40).question(s, [], "질문")
     assert s.truth in prompt.system
-    assert "(syndicate.fingers.thumb)" in prompt.system
+    # 상세 문서는 넣지 않는다. 필요한 사실은 사건 정보의 주요 개념에 있다.
+    assert content.details["syndicate.fingers.index.history"].text not in prompt.system
     assert "## 출처" not in prompt.system
-    assert "<question>\n질문\n</question>" in prompt.user
+    assert "<question>\n이 사건에서 질문\n</question>" in prompt.user
+
+
+def test_materials_carry_case_info(content):
+    s = content.scenario("boys-order")
+    assert "남자 열 명 (솔다토" in s.case_info
+    m = JudgePrompts(content, 40).materials("boys-order")
+    assert m.index("## [진상]") < m.index("## [사건 정보]") < m.index("## [핵심 키워드]")
+    assert s.case_info in m
 
 
 def test_fake_judge_flow(client):
@@ -297,7 +306,7 @@ def test_service_tier_priority_by_default_and_can_be_turned_off():
 
 def test_question_reason_is_short():
     # 근거는 화면에 보이지 않고 DB에만 남는다. 길면 응답이 느려지므로 짧게 쓰게 한다.
-    assert "40자 안쪽 한 문장" in QUESTION_RULES
+    assert "평서문 한 문장으로, 60자 안쪽으로" in QUESTION_RULES
     assert "판정 근거를 한두 문장으로" not in QUESTION_RULES
 
 
@@ -311,3 +320,12 @@ def test_hints_are_judging_facts(content):
     assert "[힌트]" in QUESTION_RULES
     # 추리 채점도 같은 자료를 본다.
     assert "## [힌트]" in JudgePrompts(content, 40).guess(s, "답안").system
+
+
+def test_background_goes_into_case(content):
+    s = content.scenario("boys-order")
+    assert "검지" in s.background
+    prompt = JudgePrompts(content, 40).question(s, [], "질문").system
+    case = prompt[prompt.index("<사건>"):prompt.index("</사건>")]
+    assert case.index("## [사건 정보]") < case.index("## [배경]") < case.index("## [힌트]")
+    assert s.background in case

@@ -214,6 +214,15 @@ describe('추리 결과와 진상 공개', () => {
     expect(log.textContent).not.toContain('이야기가 진상과 맞지 않습니다')
   })
 
+  it('하나도 못 맞힌 추리에는 0개와 못 맞힌 칸을 모두 보여 준다', async () => {
+    await openGame({ guesses: [{ seq: 1, text: 't', correct: false, closeness: 'FAR', matched: [], total: 3 }] })
+    const log = screen.getByRole('list', { name: '수신 기록 목록' })
+    expect(log.textContent).toContain('아직 멀었단다.')
+    expect(log.textContent).toContain('핵심 0 / 3')
+    expect(screen.getAllByLabelText('못 맞힌 핵심')).toHaveLength(3)
+    expect(log.textContent).not.toContain('이야기가 진상과 맞지 않습니다')
+  })
+
   it('핵심을 모두 맞혔는데 틀리면 안내 문장을 붙인다', async () => {
     await openGame({ guesses: [{ seq: 1, text: 't', correct: false, closeness: 'ONE_SHORT', matched: ['가', '나', '다'] }] })
     const log = screen.getByRole('list', { name: '수신 기록 목록' })

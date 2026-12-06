@@ -83,19 +83,35 @@ function addPops(d: Float32Array, sr: number, count: number, minMs: number, maxM
 }
 
 /**
- * 2초짜리 무전 잡음: 옅은 쉬이 소리 위에 탁·틱 튀는 소리가 1초에 70번쯤 섞인다.
- * 튀는 간격을 무작위로 두어 규칙적인 떨림(두그두그)이 생기지 않게 한다.
+ * 2초짜리 무전 잡음: 쉬이 소리가 20ms마다 세기를 바꾸며 출렁이고(전파가 흔들리는 느낌),
+ * 그 위에 치직 하는 잡음 덩어리가 1초에 12번쯤, 탁 튀는 소리가 1초에 15번쯤 섞인다.
+ * 아주 짧은 튀는 소리를 촘촘히 깔면 기름에 지지는 소리(지글지글)가 되므로 덩어리를 길고 드물게 둔다.
  */
 function makeCrackle(c: AudioContext) {
   const sr = c.sampleRate
   const buf = c.createBuffer(1, sr * 2, sr)
   const d = buf.getChannelData(0)
-  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.12
-  addPops(d, sr, 140, 1, 4)
+  const step = Math.floor(sr * 0.02)
+  const smooth = 1 / (sr * 0.008)
+  let level = 0.7
+  let target = 0.7
+  for (let i = 0; i < d.length; i++) {
+    if (i % step === 0) target = 0.3 + Math.random() * 0.7
+    level += (target - level) * smooth
+    d[i] = (Math.random() * 2 - 1) * 0.25 * level
+  }
+  addPops(d, sr, 24, 15, 50)
+  addPops(d, sr, 30, 2, 6)
   return buf
 }
 
-/** 무전 잡음(지직): at초부터 dur초. 높은 음역만 남겨 가볍게 들리게 한다. */
+/** 무전 대역(약 400Hz~3kHz)으로 좁힌 뒤 되찾는 크기. 좁히면 잡음의 힘이 크게 줄어든다. */
+const RADIO_MAKEUP = 3
+
+/**
+ * 무전 잡음(지직): at초부터 dur초. 무전기 소리처럼 가운데 음역만 남기고 1.8kHz 언저리를 살짝 띄운다.
+ * 시작할 때 치익 하고 크게 열렸다가 가라앉고, 끝날 때 다시 칙 하고 끊긴다(무전기 스퀠치).
+ */
 function crackle(c: AudioContext, at: number, dur: number, gain: number) {
   const t = c.currentTime + at
   const src = c.createBufferSource()
@@ -103,14 +119,29 @@ function crackle(c: AudioContext, at: number, dur: number, gain: number) {
   src.loop = true
   const hp = c.createBiquadFilter()
   hp.type = 'highpass'
-  hp.frequency.value = 2200
+  hp.frequency.value = 450
   hp.Q.value = 0.7
+  const lp = c.createBiquadFilter()
+  lp.type = 'lowpass'
+  lp.frequency.value = 3000
+  lp.Q.value = 0.7
+  const peak = c.createBiquadFilter()
+  peak.type = 'peaking'
+  peak.frequency.value = 1800
+  peak.Q.value = 1.2
+  peak.gain.value = 5
   const g = c.createGain()
+  const level = gain * RADIO_MAKEUP
+  const open = Math.min(0.1, dur * 0.3)
+  const tail = Math.min(0.07, dur * 0.2)
   g.gain.setValueAtTime(0, t)
-  g.gain.linearRampToValueAtTime(gain, t + 0.04)
-  g.gain.setValueAtTime(gain, t + Math.max(0.04, dur - 0.12))
+  g.gain.linearRampToValueAtTime(level * 2.5, t + 0.01)
+  g.gain.exponentialRampToValueAtTime(level, t + open)
+  g.gain.setValueAtTime(level, t + dur - tail)
+  g.gain.linearRampToValueAtTime(level * 2, t + dur - tail + 0.01)
+  g.gain.setValueAtTime(level * 2, t + dur - 0.01)
   g.gain.linearRampToValueAtTime(0, t + dur)
-  src.connect(hp).connect(g).connect(master!)
+  src.connect(hp).connect(lp).connect(peak).connect(g).connect(master!)
   src.start(t, Math.random() * 1.5)
   src.stop(t + dur + 0.02)
 }
@@ -131,7 +162,7 @@ const GUESS_VOICE: Record<Exclude<Closeness, 'CORRECT'>, GuessVoice> = {
 }
 const VOICES: Voice[] = ['yes', 'no', 'partial', 'irrelevant', 'invalid', 'retry', 'guess-one', 'guess-two', 'guess-far']
 /** 목소리 크기(전체 음량 MASTER에 곱한다) */
-const VOICE_GAIN = 1.5
+const VOICE_GAIN = 1.0
 const voiceBufs = new Map<Voice, AudioBuffer>()
 let voiceBytes: Map<Voice, Promise<ArrayBuffer>> | null = null
 /** 목소리를 낼까. 끄면 효과음만 나고 목소리 파일도 받지 않는다(미리 듣기 화면에서만 끈다). */

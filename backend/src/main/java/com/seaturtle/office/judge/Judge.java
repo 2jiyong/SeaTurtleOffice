@@ -30,7 +30,7 @@ public interface Judge {
 	}
 
 	/**
-	 * proposition: 진행자가 읽은 명제(화면에 보인다). reason: 판정 근거(DB에만 남긴다).
+	 * proposition: 진행자가 읽은 명제(화면에 보인다). reason: 판정 근거(DB에 남기고, 끝난 판의 결과 화면에만 보인다).
 	 * 예전 AI 서버는 둘 다 보내지 않는다(null).
 	 */
 	record Verdict(Answer answer, String proposition, String reason, Metrics metrics) {

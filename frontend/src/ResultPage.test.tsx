@@ -151,6 +151,19 @@ describe('결과 페이지 탭', () => {
     expect(screen.queryByRole('button', { name: /계시 \d 요청/ })).toBeNull()
   })
 
+  it('기록 탭은 질문마다 판정 근거를 보여 준다', async () => {
+    await openResult({ questions: [{ no: 1, seq: 1, text: '첫 질문', answer: 'YES', proposition: '첫 명제', reason: '진상의 근거 문장' }] })
+    await userEvent.click(await screen.findByRole('tab', { name: '기록' }))
+    expect(screen.getByText('판정 근거')).toBeTruthy()
+    expect(screen.getByText('진상의 근거 문장')).toBeTruthy()
+  })
+
+  it('판정 근거가 없는 질문(예전 기록)에는 근거 칸을 두지 않는다', async () => {
+    await openResult()
+    await userEvent.click(await screen.findByRole('tab', { name: '기록' }))
+    expect(screen.queryByText('판정 근거')).toBeNull()
+  })
+
   it('기록 탭에서 열린 계시를 다시 본다', async () => {
     await openResult()
     await userEvent.click(await screen.findByRole('tab', { name: '기록' }))

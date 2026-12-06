@@ -103,11 +103,14 @@ public final class GameDtos {
 		}
 	}
 
-	/** 화면에 보내는 질문. 판정 근거(reason)는 진상이 담겨 있어 넣지 않는다. 반려된 질문은 no가 null이다. */
-	public record QuestionView(Integer no, int seq, String text, Answer answer, String proposition) {
+	/**
+	 * 화면에 보내는 질문. 반려된 질문은 no가 null이다.
+	 * reason: 판정 근거. 진상이 담겨 있어 끝난 판에만 넣고, 진행 중에는 null이다.
+	 */
+	public record QuestionView(Integer no, int seq, String text, Answer answer, String proposition, String reason) {
 
-		static QuestionView of(Game.QuestionRecord q) {
-			return new QuestionView(q.no(), q.seq(), q.text(), q.answer(), q.proposition());
+		static QuestionView of(Game.QuestionRecord q, boolean ended) {
+			return new QuestionView(q.no(), q.seq(), q.text(), q.answer(), q.proposition(), ended ? q.reason() : null);
 		}
 	}
 
@@ -141,7 +144,7 @@ public final class GameDtos {
 					.map(h -> new HintView(h.no(), h.seq(), h.text(), images.url(s.slug(), "hint-" + h.no())))
 					.toList();
 			return new GameView(game.id(), ScenarioSummary.of(s, images), status,
-					game.questions().stream().map(QuestionView::of).toList(),
+					game.questions().stream().map(q -> QuestionView.of(q, reveal != null)).toList(),
 					hints, game.guesses().stream().map(GuessView::of).toList(), game.used(), Game.LIMIT,
 					game.hintSteps(), game.finalChance(), game.nextHintAt(), reveal);
 		}

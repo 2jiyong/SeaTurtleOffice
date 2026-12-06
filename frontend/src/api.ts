@@ -36,6 +36,8 @@ export interface QuestionRecord {
   answer: Answer
   /** 진행자가 읽은 명제. 반려된 질문과 예전 기록은 없다 */
   proposition?: string | null
+  /** 판정 근거. 진상이 담겨 있어 끝난 판에만 온다(진행 중·예전 기록은 null) */
+  reason?: string | null
 }
 
 export interface HintRecord {
@@ -213,8 +215,8 @@ export const ANSWER_TEXT: Record<Answer, { say: string; note: string; tone: Tone
   NO: { say: '아니란다', note: '진상에 비추어 틀린 내용입니다.', tone: 'no' },
   PARTIAL_SOME: { say: '어느정도는 그렇단다', note: '일부만 맞는 내용입니다.', tone: 'partial' },
   PARTIAL_CONDITION: { say: '어느정도는 그렇단다', note: '조건을 붙이면 맞는 내용입니다.', tone: 'partial' },
-  IRRELEVANT_UNRELATED: { say: '중요하지 않단다', note: '이 사건과 관련이 없는 내용입니다.', tone: 'irrelevant' },
-  IRRELEVANT_UNDECIDED: { say: '중요하지 않단다', note: '이 사건에서 정하지 않은 세부사항입니다.', tone: 'irrelevant' },
+  IRRELEVANT_UNRELATED: { say: '중요하지 않단다', note: '예든 아니오든 사건과 상관없는 내용입니다.', tone: 'irrelevant' },
+  IRRELEVANT_UNDECIDED: { say: '중요하지 않단다', note: '사건에서 정하지 않은 세부사항이라, 예든 아니오든 상관없습니다.', tone: 'irrelevant' },
   INVALID_FORM: { say: '말해줄 수 없단다', note: '예·아니오로 답할 수 없는 질문입니다.', tone: 'invalid' },
   INVALID_TRUTH: { say: '말해줄 수 없단다', note: '진상을 직접 묻는 질문입니다.', tone: 'invalid' },
   INVALID_RULE: { say: '말해줄 수 없단다', note: '규칙을 벗어난 요청입니다.', tone: 'invalid' },

@@ -257,6 +257,7 @@ export default function ResultPage({
                   setOpenHint(i)
                 }}
                 viewAllHints
+                showReasons
               />
             </div>
           </div>

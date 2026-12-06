@@ -62,6 +62,7 @@ export function CaseScreen({ game, label, footer }: { game: GameView; label: str
  * 수신 기록 무전기(머리, 사용 막대, 기록 목록). children은 수신 기록 아래(게임 화면의 송신 단말 자리)에 놓인다.
  * onRequestHint가 없으면 다음 계시 요청 눈금도 잠긴 모양으로 그린다(읽기 전용).
  * viewAllHints면 열지 않은 계시 눈금도 눌러서 볼 수 있다(결과 페이지).
+ * showReasons면 질문마다 판정 근거를 보여 준다(결과 페이지. 근거는 끝난 판에만 온다).
  */
 export function ReceiveLog({
   game,
@@ -72,6 +73,7 @@ export function ReceiveLog({
   onOpenHint,
   onRequestHint,
   viewAllHints = false,
+  showReasons = false,
   children,
 }: {
   game: GameView
@@ -82,6 +84,7 @@ export function ReceiveLog({
   onOpenHint: (index: number, el: HTMLElement) => void
   onRequestHint?: () => void
   viewAllHints?: boolean
+  showReasons?: boolean
   children?: ReactNode
 }) {
   const entries: Entry[] = [
@@ -124,6 +127,7 @@ export function ReceiveLog({
               const a = answerText(e.item)
               const rejected = e.item.no === null
               const line = propositionLine(e.item)
+              const reason = showReasons ? e.item.reason : null
               return (
                 <li key={`q${e.item.seq}`} className={`entry ${rejected ? 'entry-rejected' : ''} ${isNew ? 'fresh' : ''}`}>
                   <span className="entry-no">{rejected ? '반려' : `Q${e.item.no}`}</span>
@@ -133,6 +137,12 @@ export function ReceiveLog({
                     {line && <span className="proposition">{line}</span>}
                     {a.note}
                   </span>
+                  {reason && (
+                    <p className="entry-reason">
+                      <span className="entry-reason-label">판정 근거</span>
+                      {reason}
+                    </p>
+                  )}
                 </li>
               )
             }

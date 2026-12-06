@@ -25,7 +25,7 @@ public class Game {
 	/**
 	 * 질문 하나. 반려(answer.rejected())된 질문은 번호(no)가 null이다.
 	 * proposition: 진행자가 읽은 명제(화면에 보인다, 반려·예전 기록은 null).
-	 * reason: 판정 근거. 진상이 담겨 있어 DB에만 남기고 화면에는 보내지 않는다(GameDtos.QuestionView).
+	 * reason: 판정 근거. 진상이 담겨 있어 끝난 판에서만 화면에 보낸다(GameDtos.QuestionView).
 	 */
 	public record QuestionRecord(Integer no, int seq, String text, Answer answer, String proposition, String reason) {
 	}

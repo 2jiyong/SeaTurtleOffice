@@ -99,7 +99,12 @@ describe('질문 기록', () => {
   it('진행자의 말과 그 아래 안내 문장을 보여 준다', async () => {
     await openGame({ questions: [{ no: 1, seq: 1, text: '건물주는 몇 살인가요?', answer: 'IRRELEVANT_UNDECIDED' }] })
     expect(screen.getByText('중요하지 않단다')).toBeTruthy()
-    expect(screen.getByText('이 사건에서 정하지 않은 세부사항입니다.')).toBeTruthy()
+    expect(screen.getByText('사건에서 정하지 않은 세부사항이라, 예든 아니오든 상관없습니다.')).toBeTruthy()
+  })
+
+  it('게임 중에는 판정 근거를 보여 주지 않는다', async () => {
+    await openGame({ questions: [{ no: 1, seq: 1, text: 'a', answer: 'YES', reason: '진상의 근거 문장' }] })
+    expect(screen.queryByText('진상의 근거 문장')).toBeNull()
   })
 
   it('말이 같은 두 코드는 같은 도장 색을 쓴다', async () => {

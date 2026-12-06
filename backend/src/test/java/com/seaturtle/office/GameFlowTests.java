@@ -151,7 +151,7 @@ class GameFlowTests {
 	}
 
 	@Test
-	void propositionGoesToHistoryAndScreenButReasonNever() throws Exception {
+	void propositionGoesToHistoryAndScreenButReasonOnlyAfterEnd() throws Exception {
 		var game = games.start(client, "boys-order").game();
 		mvc.perform(post("/api/games/" + game.id() + "/questions").contentType(APPLICATION_JSON)
 				.content("{\"text\":\"명제 질문\"}"))
@@ -171,6 +171,11 @@ class GameFlowTests {
 		games.ask(client, game.id(), "다음 질문");
 		assertThat(judge.histories.getLast())
 				.containsExactly(new Judge.HistoryEntry("명제 질문", Answer.YES, "명제 질문의 명제"));
+
+		// 판이 끝나면 질문의 판정 근거는 결과 화면에 보낸다. 추리의 채점 근거는 그래도 보내지 않는다.
+		mvc.perform(post("/api/games/" + game.id() + "/give-up"))
+				.andExpect(jsonPath("$.questions[0].reason").value("비밀 근거"))
+				.andExpect(jsonPath("$.guesses[0].reason").doesNotExist());
 	}
 
 	@Test

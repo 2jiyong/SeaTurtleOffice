@@ -9,7 +9,7 @@ import WatcherEye from './WatcherEye.tsx'
 type Entry = { kind: 'question'; item: QuestionRecord } | { kind: 'guess'; item: GuessRecord }
 export type Pending = { mode: 'question' | 'guess'; text: string } | null
 
-/** 추리에 대한 응시자의 한마디. 빠진 핵심 개수(0, 1, 2, 3 이상)로만 나뉜다. */
+/** 추리에 대한 응시자의 한마디. 빠진 핵심 개수(0, 1, 2, 3 이상)로 고르고, 맞힌 키워드는 그 아래 GuessKeywords가 따로 보여 준다. */
 const CLOSENESS_LINES: Record<Closeness, string> = {
   CORRECT: '모두 맞혔구나.',
   // 두 문장은 두 줄로 보여 준다(수신 기록의 답 칸이 너무 길어지지 않게).
@@ -155,6 +155,9 @@ export function ReceiveLog({
                   animate={isNew}
                   className={`ans ${e.item.correct ? 's-yes' : 's-guess'}`}
                 />
+                {!e.item.correct && e.item.matched && (
+                  <GuessKeywords matched={e.item.matched} total={e.item.total ?? game.scenario.keywordCount} />
+                )}
               </li>
             )
           })}
@@ -169,6 +172,31 @@ export function ReceiveLog({
       </div>
       {children}
     </div>
+  )
+}
+
+/**
+ * 틀린 추리 하나에서 맞힌 핵심: 개수, 맞힌 이름, 못 맞힌 칸(???).
+ * 맞힌 이름을 먼저 두어 시나리오에서 몇 번째 키워드가 빠졌는지 드러내지 않는다.
+ * 다 맞혔는데 틀렸으면 이야기가 진상과 어긋난 것이라 안내 문장을 붙인다.
+ */
+function GuessKeywords({ matched, total }: { matched: string[]; total: number }) {
+  const missing = Math.max(0, total - matched.length)
+  return (
+    <span className="stamp-note guess-keywords">
+      <span className="guess-count">{`핵심 ${matched.length} / ${total}`}</span>
+      {matched.map((name, i) => (
+        <span key={i} className="guess-hit">
+          ✓ {name}
+        </span>
+      ))}
+      {Array.from({ length: missing }, (_, i) => (
+        <span key={`m${i}`} className="guess-miss" role="img" aria-label="못 맞힌 핵심">
+          ???
+        </span>
+      ))}
+      {missing === 0 && <span className="guess-story">핵심 키워드는 모두 담겼지만, 이야기가 진상과 맞지 않습니다.</span>}
+    </span>
   )
 }
 

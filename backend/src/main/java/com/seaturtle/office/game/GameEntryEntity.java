@@ -2,6 +2,9 @@ package com.seaturtle.office.game;
 
 import java.time.OffsetDateTime;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -51,6 +54,14 @@ class GameEntryEntity {
 
 	@Enumerated(EnumType.STRING)
 	Closeness closeness;
+
+	/** 추리에서 맞힌 핵심 키워드 이름(추리할 때의 이름). 이 칸이 생기기 전의 추리는 null. */
+	@JdbcTypeCode(SqlTypes.ARRAY)
+	String[] matched;
+
+	/** 추리할 때의 핵심 키워드 개수. 이 칸이 생기기 전의 추리는 null. */
+	@Column(name = "keyword_total")
+	Integer keywordTotal;
 
 	/** 질문의 명제(화면에 보인다). 반려·예전 기록은 null. */
 	String proposition;

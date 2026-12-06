@@ -21,7 +21,8 @@ out="$dir/$sha.md"
 tmp="$out.tmp"
 
 echo "Codex 검토: $branch ($(git rev-parse --short HEAD)) ← main" >&2
-codex review --base main --title "$branch" "검토 결과와 지적은 한국어로 써 줘." >"$tmp" 2>&1 || {
+# --base와 검토 지시문(PROMPT)은 함께 쓸 수 없다(codex-cli 0.167).
+codex review --base main --title "$branch" >"$tmp" 2>&1 || {
 	echo "Codex 검토가 실패했습니다. 기록을 남기지 않습니다:" >&2
 	tail -20 "$tmp" >&2
 	rm -f "$tmp"

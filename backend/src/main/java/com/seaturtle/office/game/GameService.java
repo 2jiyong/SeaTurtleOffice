@@ -10,6 +10,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import com.seaturtle.office.content.ContentRepository;
+import com.seaturtle.office.content.Keyword;
 import com.seaturtle.office.content.Scenario;
 import com.seaturtle.office.event.Event;
 import com.seaturtle.office.event.EventRecorder;
@@ -123,7 +124,9 @@ public class GameService {
 			throw e;
 		}
 		int usedBefore = game.used();
-		game.addGuess(answer, verdict.matched(), verdict.bonus(), verdict.story(), verdict.reason());
+		// 예전 AI 서버는 키워드 이름 목록을 보내지 않아 순서를 확인할 수 없다. 그때는 맞힌 이름을 남기지 않는다.
+		game.addGuess(answer, verdict.matched(), verdict.bonus(), verdict.story(), verdict.reason(),
+				verdict.keywords() != null);
 		Map<String, Object> detail = new LinkedHashMap<>();
 		detail.put("matched", verdict.matched());
 		detail.put("total", verdict.total());
@@ -153,6 +156,12 @@ public class GameService {
 			// 두 서버가 다른 버전의 시나리오를 읽고 있다. 한쪽만 다시 켰을 때 생긴다.
 			throw new JudgeException("키워드 수가 AI 서버(핵심 " + verdict.total() + ", 보너스 " + verdict.bonusTotal()
 					+ ")와 백엔드(핵심 " + total + ", 보너스 " + bonusTotal + ")에서 다릅니다: "
+					+ game.scenario().slug() + ". 두 서버를 모두 다시 켜세요.", verdict.metrics());
+		}
+		List<String> names = game.scenario().keywords().stream().map(Keyword::name).toList();
+		if (verdict.keywords() != null && !verdict.keywords().equals(names)) {
+			// 개수는 같아도 순서가 다르면 번호가 가리키는 키워드가 달라, 맞히지 않은 이름이 화면에 보일 수 있다.
+			throw new JudgeException("핵심 키워드 순서가 AI 서버" + verdict.keywords() + "와 백엔드" + names + "에서 다릅니다: "
 					+ game.scenario().slug() + ". 두 서버를 모두 다시 켜세요.", verdict.metrics());
 		}
 		if (verdict.story() == null) {

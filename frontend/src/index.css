@@ -744,6 +744,35 @@ h3 {
   color: var(--radio-text);
 }
 
+/* 틀린 추리에서 맞힌 핵심: 개수, 맞힌 이름, 못 맞힌 칸. 좁으면 줄을 바꾼다. */
+.guess-keywords {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 10px;
+}
+
+.guess-count {
+  font-weight: 600;
+}
+
+.guess-hit {
+  color: var(--ink);
+}
+
+.transcript.radio .guess-hit {
+  color: #9fb4ea;
+}
+
+.guess-miss {
+  letter-spacing: 0.1em;
+}
+
+/* 다 맞혔는데 틀렸을 때의 안내: 줄을 바꿔 따로 둔다 */
+.guess-story {
+  flex-basis: 100%;
+}
+
 /* 반려된 질문: 횟수를 쓰지 않았으니 흐리게 */
 .entry-rejected .entry-text {
   color: var(--ink-muted);
@@ -966,6 +995,10 @@ h3 {
   .stamp-note {
     justify-self: start;
     text-align: left;
+  }
+
+  .guess-keywords {
+    justify-content: flex-start;
   }
 
   .stamp-note {

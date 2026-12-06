@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -21,9 +23,14 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 
+import com.seaturtle.office.content.ContentRepository;
+import com.seaturtle.office.content.Keyword;
+import com.seaturtle.office.content.Scenario;
+import com.seaturtle.office.content.ScenarioImages;
 import com.seaturtle.office.game.Answer;
 import com.seaturtle.office.game.ClientIdFilter;
 import com.seaturtle.office.game.Game;
+import com.seaturtle.office.game.GameDtos;
 import com.seaturtle.office.game.GameEndedException;
 import com.seaturtle.office.game.GameService;
 import com.seaturtle.office.game.Closeness;
@@ -70,6 +77,11 @@ class GameFlowTests {
 			if (guess.contains("개수 다름")) {
 				return new GuessVerdict(List.of(1), 5, List.of(), 1, true, null);
 			}
+			if (guess.contains("순서 다름")) {
+				// 개수는 같지만 AI 서버는 키워드를 다른 순서로 알고 있다(한쪽만 다시 켠 뒤).
+				return new GuessVerdict(List.of(1), 3, List.of(), 1, true, null, null,
+						List.of("엄지의 규율", "해낼 수 없는 지시", "넘겨진 아버지의 권위"));
+			}
 			if (guess.contains("보너스 다름")) {
 				return new GuessVerdict(List.of(), 3, List.of(), 9, true, null);
 			}
@@ -83,8 +95,13 @@ class GameFlowTests {
 			if (guess.contains("정답")) {
 				return new GuessVerdict(List.of(1, 2, 3), 3, List.of(1), 1, true, null);
 			}
+			if (guess.contains("이름 없는 예전 AI")) {
+				// 키워드 이름 목록(keywords)을 보내지 않는 예전 AI 서버: 순서를 확인할 수 없다.
+				return new GuessVerdict(List.of(1, 3), 3, List.of(1), 1, true, "비밀 채점 근거", null);
+			}
 			// 오답: 둘째 핵심 키워드가 빠졌고 보너스를 맞혔다.
-			return new GuessVerdict(List.of(1, 3), 3, List.of(1), 1, true, "비밀 채점 근거", null);
+			return new GuessVerdict(List.of(1, 3), 3, List.of(1), 1, true, "비밀 채점 근거", null,
+					List.of("넘겨진 아버지의 권위", "해낼 수 없는 지시", "엄지의 규율"));
 		}
 
 		@Override
@@ -110,6 +127,12 @@ class GameFlowTests {
 
 	@Autowired
 	MockMvc mvc;
+
+	@Autowired
+	ContentRepository content;
+
+	@Autowired
+	ScenarioImages images;
 
 	/** 테스트마다 다른 기기 */
 	final String client = UUID.randomUUID().toString();
@@ -238,6 +261,40 @@ class GameFlowTests {
 	}
 
 	@Test
+	void guessIsRejectedWhenAiServerKeywordOrderDiffers() {
+		// 번호를 이름으로 바꾸기 전에 두 서버의 키워드 순서가 같은지 본다. 다르면 맞히지 않은 이름이 보일 수 있다.
+		var game = games.start(client, "boys-order").game();
+		assertThatThrownBy(() -> games.guess(client, game.id(), "순서 다름")).isInstanceOf(JudgeException.class);
+		assertThat(reload(game).guesses()).isEmpty();
+	}
+
+	@Test
+	void guessFromOldAiServerIsJudgedButShowsNoNames() {
+		// 순서를 확인할 수 없으면 판정과 횟수는 그대로 하되, 맞힌 이름은 남기지 않는다(한마디만 보인다).
+		var game = games.start(client, "boys-order").game();
+		games.guess(client, game.id(), "이름 없는 예전 AI");
+		var after = reload(game);
+		assertThat(after.used()).isEqualTo(Game.GUESS_COST);
+		assertThat(after.guesses().getFirst().closeness()).isEqualTo(Closeness.ONE_SHORT);
+		assertThat(after.guesses().getFirst().matched()).isNull();
+		assertThat(after.guesses().getFirst().total()).isNull();
+		assertThat(after.keywordFound()).containsExactly(1, 3);
+	}
+
+	@Test
+	void guessKeepsKeywordTotalAtGuessTime() {
+		// 추리 뒤에 시나리오 핵심이 줄어도, 그 추리의 분모는 추리할 때의 개수다.
+		Scenario s = content.scenario("boys-order").orElseThrow();
+		Game game = new Game(UUID.randomUUID().toString(), client, s);
+		game.addGuess("g", List.of(1, 2), List.of(), true);
+		Scenario shrunk = new Scenario(s.slug(), s.id(), s.title(), s.difficulty(), s.problem(), s.truth(),
+				s.keywords().subList(0, 2), s.bonuses(), s.hints());
+		Game reloaded = Game.restore(game.id(), client, shrunk, game.status(), game.used(), game.seq(),
+				game.questions(), game.guesses(), game.hints(), game.keywordFound(), game.bonusFound(), 0);
+		assertThat(GameDtos.GameView.of(reloaded, images).guesses().getFirst().total()).isEqualTo(3);
+	}
+
+	@Test
 	void questionResponseHasNoKeyField() throws Exception {
 		var game = games.start(client, "boys-order").game();
 		// 응답 본문에 answer는 있고 key는 없다.
@@ -247,16 +304,37 @@ class GameFlowTests {
 	}
 
 	@Test
-	void wrongGuessShowsOnlyCloseness() throws Exception {
+	void wrongGuessShowsMatchedKeywordNamesOnly() throws Exception {
 		var game = games.start(client, "boys-order").game();
-		// 핵심 하나가 빠진 추리: 얼마나 가까운지만 나가고, 개수와 빠진 항목은 나가지 않는다.
-		mvc.perform(post("/api/games/" + game.id() + "/guesses").contentType(APPLICATION_JSON)
+		// 가짜 판정기에서 "모르겠어요"는 핵심 1·3을 맞힌다.
+		String body = mvc.perform(post("/api/games/" + game.id() + "/guesses").contentType(APPLICATION_JSON)
 				.content("{\"text\":\"모르겠어요\"}"))
 				.andExpect(jsonPath("$.guesses[0].closeness").value("ONE_SHORT"))
 				.andExpect(jsonPath("$.guesses[0].correct").value(false))
-				.andExpect(jsonPath("$.guesses[0].matched").doesNotExist())
-				.andExpect(jsonPath("$.guesses[0].total").doesNotExist())
-				.andExpect(jsonPath("$.guesses[0].missing").doesNotExist());
+				.andExpect(jsonPath("$.guesses[0].matched[0]").value("넘겨진 아버지의 권위"))
+				.andExpect(jsonPath("$.guesses[0].matched[1]").value("엄지의 규율"))
+				.andExpect(jsonPath("$.guesses[0].matched.length()").value(2))
+				.andExpect(jsonPath("$.guesses[0].total").value(3))
+				.andExpect(jsonPath("$.guesses[0].missing").doesNotExist())
+				.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+		// 못 맞힌 키워드의 이름과 맞힌 키워드의 설명은 응답 어디에도 없다.
+		assertThat(body).doesNotContain("해낼 수 없는 지시").doesNotContain("카포");
+	}
+
+	@Test
+	void matchedNamesSurviveKeywordReorder() {
+		// 추리 뒤에 시나리오 핵심 순서가 바뀌어도, 그 추리에서 실제로 맞힌 이름만 보인다(못 맞힌 이름이 새지 않는다).
+		Scenario s = content.scenario("boys-order").orElseThrow();
+		Game game = new Game(UUID.randomUUID().toString(), client, s);
+		game.addGuess("g", List.of(1), List.of(), false);
+		List<Keyword> reversed = new ArrayList<>(s.keywords());
+		Collections.reverse(reversed);
+		Scenario edited = new Scenario(s.slug(), s.id(), s.title(), s.difficulty(), s.problem(), s.truth(), reversed,
+				s.bonuses(), s.hints());
+		Game reloaded = Game.restore(game.id(), client, edited, game.status(), game.used(), game.seq(),
+				game.questions(), game.guesses(), game.hints(), game.keywordFound(), game.bonusFound(), 0);
+		assertThat(GameDtos.GameView.of(reloaded, images).guesses().getFirst().matched())
+				.containsExactly("넘겨진 아버지의 권위");
 	}
 
 	@Test
@@ -303,7 +381,7 @@ class GameFlowTests {
 				.andExpect(jsonPath("$.guesses[0].bonus").doesNotExist());
 		// 정답 추리: 끝나면 여러 추리에서 맞힌 보너스를 합쳐 보여 준다.
 		mvc.perform(post(guessUrl).contentType(APPLICATION_JSON).content("{\"text\":\"정답\"}"))
-				.andExpect(jsonPath("$.reveal.keywords[0].name").value("아버지의 권위"))
+				.andExpect(jsonPath("$.reveal.keywords[0].name").value("넘겨진 아버지의 권위"))
 				.andExpect(jsonPath("$.reveal.bonuses[0].found").value(true))
 				.andExpect(jsonPath("$.reveal.bonuses.length()").value(1));
 	}

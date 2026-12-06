@@ -49,7 +49,7 @@ export interface HintRecord {
   image: string | null
 }
 
-/** 추리가 진상에 얼마나 가까운지. 맞힌 개수와 빠진 항목은 알려 주지 않는다. */
+/** 추리가 진상에 얼마나 가까운지(응시자의 한마디를 고른다). 빠진 키워드의 이름과 내용은 알려 주지 않는다. */
 export type Closeness = 'CORRECT' | 'ONE_SHORT' | 'TWO_SHORT' | 'FAR'
 
 export interface GuessRecord {
@@ -57,6 +57,10 @@ export interface GuessRecord {
   text: string
   correct: boolean
   closeness: Closeness
+  /** 이 추리에서 맞힌 핵심 키워드 이름(시나리오 순서). 이 기능 이전 추리는 null. */
+  matched?: string[] | null
+  /** 이 추리를 낼 때의 핵심 키워드 개수(분모). 시나리오가 나중에 바뀌어도 그대로다. 이 기능 이전 추리는 null. */
+  total?: number | null
 }
 
 export interface Reveal {

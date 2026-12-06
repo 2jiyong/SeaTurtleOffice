@@ -35,10 +35,15 @@ public class Game {
 	}
 
 	/**
-	 * 추리 하나. 얼마나 가까운지만 남긴다. 맞힌 개수, 빠진 항목, 보너스는 담지 않는다.
+	 * 추리 하나. 보너스는 담지 않는다(게임이 끝날 때 bonusFound로 공개한다).
+	 * matched: 이 추리에서 맞힌 핵심 키워드 이름(추리할 때의 이름, 시나리오 순서, 중복 없음). 이 기능 이전 기록은 null.
+	 * 번호가 아니라 이름으로 남겨, 시나리오의 키워드 순서가 나중에 바뀌어도 맞히지 않은 이름이 보이지 않게 한다.
+	 * total: 추리할 때의 핵심 키워드 개수(화면의 분모). 시나리오가 나중에 바뀌어도 그 추리의 결과가 달라 보이지 않게 한다.
+	 * 이 기능 이전 기록은 null.
 	 * reason: 채점 근거. DB에만 남기고 화면에는 보내지 않는다(GameDtos.GuessView).
 	 */
-	public record GuessRecord(int seq, String text, boolean correct, Closeness closeness, String reason) {
+	public record GuessRecord(int seq, String text, boolean correct, Closeness closeness, List<String> matched,
+			Integer total, String reason) {
 	}
 
 	private final String id;
@@ -235,6 +240,15 @@ public class Game {
 
 	public GuessRecord addGuess(String text, List<Integer> matched, List<Integer> bonus, boolean story,
 			String reason) {
+		return addGuess(text, matched, bonus, story, reason, true);
+	}
+
+	/**
+	 * keepNames: 맞힌 키워드 이름과 개수를 기록에 남길지. 판정한 AI 서버와 키워드 순서가 같은지 확인할 수 없으면
+	 * false로, 판정과 횟수는 그대로 하되 이름은 남기지 않는다(번호가 다른 키워드를 가리킬 수 있다).
+	 */
+	public GuessRecord addGuess(String text, List<Integer> matched, List<Integer> bonus, boolean story,
+			String reason, boolean keepNames) {
 		requirePlaying();
 		boolean last = used >= LIMIT;
 		int total = scenario.keywords().size();
@@ -246,7 +260,9 @@ public class Game {
 		boolean correct = allHit && story;
 		// 핵심은 다 맞혔는데 이야기가 어긋나면 "하나 모자람"과 같은 답을 준다(무엇이 틀렸는지는 알리지 않는다).
 		var closeness = correct ? Closeness.CORRECT : Closeness.of(Math.max(1, total - hit.size()));
-		var record = new GuessRecord(++seq, text, correct, closeness, reason);
+		List<String> names = hit.stream().map(n -> scenario.keywords().get(n - 1).name()).toList();
+		var record = keepNames ? new GuessRecord(++seq, text, correct, closeness, names, total, reason)
+				: new GuessRecord(++seq, text, correct, closeness, null, null, reason);
 		guesses.add(record);
 		// 추리는 틀렸을 때만 사용 횟수를 쓴다. 맞히면 그대로 끝난다.
 		if (!last && !correct) {

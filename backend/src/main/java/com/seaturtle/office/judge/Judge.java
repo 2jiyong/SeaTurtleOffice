@@ -44,13 +44,19 @@ public interface Judge {
 	 * 번호는 1부터. 핵심 키워드와 보너스 키워드 중 충족한 것.
 	 * story: 답안 전체가 진상과 맞는 이야기인가. 핵심을 다 맞혀도 이것이 거짓이면 정답이 아니다.
 	 * 이 값을 모르는 예전 AI 서버는 보내지 않는다(null).
+	 * keywords: AI 서버가 읽은 핵심 키워드 이름(번호 순서). 백엔드가 자기 순서와 같은지 확인한다. 예전 AI 서버는 null.
 	 */
 	record GuessVerdict(List<Integer> matched, int total, List<Integer> bonus, int bonusTotal, Boolean story,
-			String reason, Metrics metrics) {
+			String reason, Metrics metrics, List<String> keywords) {
 
 		public GuessVerdict(List<Integer> matched, int total, List<Integer> bonus, int bonusTotal, Boolean story,
 				Metrics metrics) {
 			this(matched, total, bonus, bonusTotal, story, null, metrics);
+		}
+
+		public GuessVerdict(List<Integer> matched, int total, List<Integer> bonus, int bonusTotal, Boolean story,
+				String reason, Metrics metrics) {
+			this(matched, total, bonus, bonusTotal, story, reason, metrics, null);
 		}
 	}
 

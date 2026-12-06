@@ -72,7 +72,8 @@ class GameStoreTests {
 		game.addGuess("g", List.of(3, 1, 3, 9, 0), List.of(), false);
 		store.save(game);
 		Game loaded = store.find(client, game.id()).orElseThrow();
-		assertThat(loaded.guesses().getFirst().matched()).containsExactly(1, 3);
+		// 범위 안 번호만, 중복 없이, 시나리오 순서의 이름으로 남는다.
+		assertThat(loaded.guesses().getFirst().matched()).containsExactly("넘겨진 아버지의 권위", "엄지의 규율");
 	}
 
 	@Test

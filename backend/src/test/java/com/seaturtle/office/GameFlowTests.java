@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -22,7 +23,10 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 
+import com.seaturtle.office.content.ContentRepository;
 import com.seaturtle.office.content.Keyword;
+import com.seaturtle.office.content.Scenario;
+import com.seaturtle.office.content.ScenarioImages;
 import com.seaturtle.office.game.Answer;
 import com.seaturtle.office.game.ClientIdFilter;
 import com.seaturtle.office.game.Game;
@@ -113,6 +117,12 @@ class GameFlowTests {
 
 	@Autowired
 	MockMvc mvc;
+
+	@Autowired
+	ContentRepository content;
+
+	@Autowired
+	ScenarioImages images;
 
 	/** 테스트마다 다른 기기 */
 	final String client = UUID.randomUUID().toString();
@@ -267,13 +277,19 @@ class GameFlowTests {
 	}
 
 	@Test
-	void guessViewSkipsNumbersOutsideScenario() {
-		// 시나리오 핵심이 줄어든 뒤 예전 번호가 남은 경우
-		var keywords = List.of(new Keyword("가", "a"), new Keyword("나", "b"));
-		var g = new Game.GuessRecord(1, "t", false, Closeness.ONE_SHORT, List.of(2, 3), null);
-		assertThat(GameDtos.GuessView.of(g, keywords).matched()).containsExactly("나");
-		var old = new Game.GuessRecord(1, "t", false, Closeness.FAR, null, null);
-		assertThat(GameDtos.GuessView.of(old, keywords).matched()).isNull();
+	void matchedNamesSurviveKeywordReorder() {
+		// 추리 뒤에 시나리오 핵심 순서가 바뀌어도, 그 추리에서 실제로 맞힌 이름만 보인다(못 맞힌 이름이 새지 않는다).
+		Scenario s = content.scenario("boys-order").orElseThrow();
+		Game game = new Game(UUID.randomUUID().toString(), client, s);
+		game.addGuess("g", List.of(1), List.of(), false);
+		List<Keyword> reversed = new ArrayList<>(s.keywords());
+		Collections.reverse(reversed);
+		Scenario edited = new Scenario(s.slug(), s.id(), s.title(), s.difficulty(), s.problem(), s.truth(), reversed,
+				s.bonuses(), s.hints());
+		Game reloaded = Game.restore(game.id(), client, edited, game.status(), game.used(), game.seq(),
+				game.questions(), game.guesses(), game.hints(), game.keywordFound(), game.bonusFound(), 0);
+		assertThat(GameDtos.GameView.of(reloaded, images).guesses().getFirst().matched())
+				.containsExactly("넘겨진 아버지의 권위");
 	}
 
 	@Test

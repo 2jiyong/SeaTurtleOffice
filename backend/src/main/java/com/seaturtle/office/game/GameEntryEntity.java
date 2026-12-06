@@ -55,9 +55,9 @@ class GameEntryEntity {
 	@Enumerated(EnumType.STRING)
 	Closeness closeness;
 
-	/** 추리에서 맞힌 핵심 번호(1부터). 이 칸이 생기기 전의 추리는 null. */
+	/** 추리에서 맞힌 핵심 키워드 이름(추리할 때의 이름). 이 칸이 생기기 전의 추리는 null. */
 	@JdbcTypeCode(SqlTypes.ARRAY)
-	Integer[] matched;
+	String[] matched;
 
 	/** 질문의 명제(화면에 보인다). 반려·예전 기록은 null. */
 	String proposition;

@@ -130,7 +130,7 @@ public class GameStore {
 			GameEntryEntity e = entry(Kind.GUESS, g.seq(), g.text());
 			e.correct = g.correct();
 			e.closeness = g.closeness();
-			e.matched = g.matched() == null ? null : g.matched().toArray(Integer[]::new);
+			e.matched = g.matched() == null ? null : g.matched().toArray(String[]::new);
 			e.reason = g.reason();
 			result.add(e);
 		}

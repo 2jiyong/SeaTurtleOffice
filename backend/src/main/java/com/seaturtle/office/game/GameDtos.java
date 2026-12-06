@@ -2,6 +2,7 @@ package com.seaturtle.office.game;
 
 import java.util.List;
 
+import com.seaturtle.office.content.Keyword;
 import com.seaturtle.office.content.Scenario;
 import com.seaturtle.office.content.ScenarioImages;
 
@@ -114,11 +115,18 @@ public final class GameDtos {
 		}
 	}
 
-	/** 화면에 보내는 추리. 채점 근거(reason)는 넣지 않는다. */
-	public record GuessView(int seq, String text, boolean correct, Closeness closeness) {
+	/**
+	 * 화면에 보내는 추리. 채점 근거(reason)는 넣지 않는다.
+	 * matched: 이 추리에서 맞힌 핵심 키워드 이름(시나리오 순서). 설명과 못 맞힌 키워드는 넣지 않는다.
+	 * 시나리오에 없는 번호(핵심이 줄어든 뒤의 예전 기록)는 건너뛴다. 이 기능 이전 추리는 null.
+	 */
+	public record GuessView(int seq, String text, boolean correct, Closeness closeness, List<String> matched) {
 
-		static GuessView of(Game.GuessRecord g) {
-			return new GuessView(g.seq(), g.text(), g.correct(), g.closeness());
+		public static GuessView of(Game.GuessRecord g, List<Keyword> keywords) {
+			List<String> names = g.matched() == null ? null
+					: g.matched().stream().filter(n -> n >= 1 && n <= keywords.size())
+							.map(n -> keywords.get(n - 1).name()).toList();
+			return new GuessView(g.seq(), g.text(), g.correct(), g.closeness(), names);
 		}
 	}
 
@@ -145,7 +153,8 @@ public final class GameDtos {
 					.toList();
 			return new GameView(game.id(), ScenarioSummary.of(s, images), status,
 					game.questions().stream().map(q -> QuestionView.of(q, reveal != null)).toList(),
-					hints, game.guesses().stream().map(GuessView::of).toList(), game.used(), Game.LIMIT,
+					hints, game.guesses().stream().map(g -> GuessView.of(g, s.keywords())).toList(), game.used(),
+					Game.LIMIT,
 					game.hintSteps(), game.finalChance(), game.nextHintAt(), reveal);
 		}
 	}

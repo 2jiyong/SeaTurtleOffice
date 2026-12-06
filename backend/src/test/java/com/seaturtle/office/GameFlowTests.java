@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -21,9 +22,11 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 
+import com.seaturtle.office.content.Keyword;
 import com.seaturtle.office.game.Answer;
 import com.seaturtle.office.game.ClientIdFilter;
 import com.seaturtle.office.game.Game;
+import com.seaturtle.office.game.GameDtos;
 import com.seaturtle.office.game.GameEndedException;
 import com.seaturtle.office.game.GameService;
 import com.seaturtle.office.game.Closeness;
@@ -247,16 +250,30 @@ class GameFlowTests {
 	}
 
 	@Test
-	void wrongGuessShowsOnlyCloseness() throws Exception {
+	void wrongGuessShowsMatchedKeywordNamesOnly() throws Exception {
 		var game = games.start(client, "boys-order").game();
-		// 핵심 하나가 빠진 추리: 얼마나 가까운지만 나가고, 개수와 빠진 항목은 나가지 않는다.
-		mvc.perform(post("/api/games/" + game.id() + "/guesses").contentType(APPLICATION_JSON)
+		// 가짜 판정기에서 "모르겠어요"는 핵심 1·3을 맞힌다.
+		String body = mvc.perform(post("/api/games/" + game.id() + "/guesses").contentType(APPLICATION_JSON)
 				.content("{\"text\":\"모르겠어요\"}"))
 				.andExpect(jsonPath("$.guesses[0].closeness").value("ONE_SHORT"))
 				.andExpect(jsonPath("$.guesses[0].correct").value(false))
-				.andExpect(jsonPath("$.guesses[0].matched").doesNotExist())
-				.andExpect(jsonPath("$.guesses[0].total").doesNotExist())
-				.andExpect(jsonPath("$.guesses[0].missing").doesNotExist());
+				.andExpect(jsonPath("$.guesses[0].matched[0]").value("넘겨진 아버지의 권위"))
+				.andExpect(jsonPath("$.guesses[0].matched[1]").value("엄지의 규율"))
+				.andExpect(jsonPath("$.guesses[0].matched.length()").value(2))
+				.andExpect(jsonPath("$.guesses[0].missing").doesNotExist())
+				.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+		// 못 맞힌 키워드의 이름과 맞힌 키워드의 설명은 응답 어디에도 없다.
+		assertThat(body).doesNotContain("해낼 수 없는 지시").doesNotContain("카포");
+	}
+
+	@Test
+	void guessViewSkipsNumbersOutsideScenario() {
+		// 시나리오 핵심이 줄어든 뒤 예전 번호가 남은 경우
+		var keywords = List.of(new Keyword("가", "a"), new Keyword("나", "b"));
+		var g = new Game.GuessRecord(1, "t", false, Closeness.ONE_SHORT, List.of(2, 3), null);
+		assertThat(GameDtos.GuessView.of(g, keywords).matched()).containsExactly("나");
+		var old = new Game.GuessRecord(1, "t", false, Closeness.FAR, null, null);
+		assertThat(GameDtos.GuessView.of(old, keywords).matched()).isNull();
 	}
 
 	@Test

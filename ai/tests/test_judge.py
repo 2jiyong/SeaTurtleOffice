@@ -168,7 +168,7 @@ def test_old_answer_code_is_rejected(client):
 
 def test_parses_keywords_and_bonuses(content):
     s = content.scenario("boys-order")
-    assert [k.name for k in s.keywords] == ["아버지의 권위", "해낼 수 없는 지시", "엄지의 규율"]
+    assert [k.name for k in s.keywords] == ["넘겨진 아버지의 권위", "해낼 수 없는 지시", "엄지의 규율"]
     assert s.keywords[0].required == []
     assert s.keywords[2].required == ["엄지"]
     assert "꼬마가 무서웠다" in s.keywords[0].reject

@@ -303,7 +303,7 @@ class GameFlowTests {
 				.andExpect(jsonPath("$.guesses[0].bonus").doesNotExist());
 		// 정답 추리: 끝나면 여러 추리에서 맞힌 보너스를 합쳐 보여 준다.
 		mvc.perform(post(guessUrl).contentType(APPLICATION_JSON).content("{\"text\":\"정답\"}"))
-				.andExpect(jsonPath("$.reveal.keywords[0].name").value("아버지의 권위"))
+				.andExpect(jsonPath("$.reveal.keywords[0].name").value("넘겨진 아버지의 권위"))
 				.andExpect(jsonPath("$.reveal.bonuses[0].found").value(true))
 				.andExpect(jsonPath("$.reveal.bonuses.length()").value(1));
 	}

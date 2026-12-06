@@ -35,10 +35,12 @@ public class Game {
 	}
 
 	/**
-	 * 추리 하나. 얼마나 가까운지만 남긴다. 맞힌 개수, 빠진 항목, 보너스는 담지 않는다.
+	 * 추리 하나. 보너스는 담지 않는다(게임이 끝날 때 bonusFound로 공개한다).
+	 * matched: 이 추리에서 맞힌 핵심 번호(1부터, 오름차순, 중복 없음). 이 기능 이전 기록은 null.
 	 * reason: 채점 근거. DB에만 남기고 화면에는 보내지 않는다(GameDtos.GuessView).
 	 */
-	public record GuessRecord(int seq, String text, boolean correct, Closeness closeness, String reason) {
+	public record GuessRecord(int seq, String text, boolean correct, Closeness closeness, List<Integer> matched,
+			String reason) {
 	}
 
 	private final String id;
@@ -246,7 +248,7 @@ public class Game {
 		boolean correct = allHit && story;
 		// 핵심은 다 맞혔는데 이야기가 어긋나면 "하나 모자람"과 같은 답을 준다(무엇이 틀렸는지는 알리지 않는다).
 		var closeness = correct ? Closeness.CORRECT : Closeness.of(Math.max(1, total - hit.size()));
-		var record = new GuessRecord(++seq, text, correct, closeness, reason);
+		var record = new GuessRecord(++seq, text, correct, closeness, List.copyOf(hit), reason);
 		guesses.add(record);
 		// 추리는 틀렸을 때만 사용 횟수를 쓴다. 맞히면 그대로 끝난다.
 		if (!last && !correct) {

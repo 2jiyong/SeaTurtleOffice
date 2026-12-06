@@ -67,6 +67,25 @@ class GameStoreTests {
 	}
 
 	@Test
+	void matchedIsSortedUniqueInRange() {
+		Game game = store.create(client, scenario()); // boys-order, 핵심 3개
+		game.addGuess("g", List.of(3, 1, 3, 9, 0), List.of(), false);
+		store.save(game);
+		Game loaded = store.find(client, game.id()).orElseThrow();
+		assertThat(loaded.guesses().getFirst().matched()).containsExactly(1, 3);
+	}
+
+	@Test
+	void roundTripKeepsNullMatched() {
+		// 이 기능 이전에 저장된 추리: DB의 matched 칸이 비어 있다.
+		Game game = store.create(client, scenario());
+		game.addGuess("g", List.of(1), List.of(), false);
+		store.save(game);
+		jdbc.sql("update game_entries set matched = null where game_id = ?::uuid").param(game.id()).update();
+		assertThat(store.find(client, game.id()).orElseThrow().guesses().getFirst().matched()).isNull();
+	}
+
+	@Test
 	void roundTripKeepsEverything() {
 		Game game = store.create(client, scenario());
 		for (int i = 0; i < 10; i++) {

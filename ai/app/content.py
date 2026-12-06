@@ -61,6 +61,10 @@ class Scenario:
     bonuses: list[Bonus]
     judge_notes: str
     hints: list[str] = field(default_factory=list)
+    # 진상을 장소·인물·사물로 정리한 판정용 자료. 플레이어에게 보이지 않는다.
+    case_info: str = ""
+    # 이 사건에 적용되는 세계관 규칙(상세 문서에서 골라 옮긴 것). 판정 때 사건 자료로 들어가 근거로 쓰인다.
+    background: str = ""
 
 
 @dataclass(frozen=True)
@@ -264,5 +268,7 @@ class ContentRepository:
                 bonuses=parse_bonuses(sec.get("보너스 키워드")),
                 judge_notes=sec.get("판정 메모", ""),
                 hints=list_items(sec.get("힌트")),
+                case_info=sec.get("사건 정보", ""),
+                background=sec.get("배경", ""),
             )
         return result

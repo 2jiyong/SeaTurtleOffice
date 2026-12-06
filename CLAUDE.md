@@ -5,3 +5,8 @@
 - 긴 작업(계획 실행, 리뷰, 커밋, PR 만들기) 끝의 보고에서 영어로 새는 일이 여러 번 있었다. 보고를 쓰기 전에 한국어인지 한 번 더 확인한다.
 - 코드, 명령어, 파일 이름, 식별자는 원래 글자 그대로 둔다.
 - 커밋 메시지, PR 설명, 문서(`docs/`, `scenarios/`, 스킬)도 한국어로 쓴다.
+
+## main에 합치기
+- 기능 브랜치를 `main`에 합치기 전에 기능 브랜치에서 `tools/codex-review.sh`로 Codex 검토를 받고, 지적을 반영한다. 반영 커밋을 더하면 끝 커밋이 바뀌므로 다시 검토한다.
+- `.claude/hooks/require-codex-review.py` 훅이 검토 기록(`.git/codex-reviews/<커밋>.md`) 없는 `git merge`(main에서)와 `gh pr merge`를 막는다.
+- 사용자가 검토를 생략하라고 직접 말한 경우에만 명령 앞에 `SKIP_REVIEW=1`을 붙인다.

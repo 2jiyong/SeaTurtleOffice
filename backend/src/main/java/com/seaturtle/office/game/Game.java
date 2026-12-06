@@ -240,6 +240,15 @@ public class Game {
 
 	public GuessRecord addGuess(String text, List<Integer> matched, List<Integer> bonus, boolean story,
 			String reason) {
+		return addGuess(text, matched, bonus, story, reason, true);
+	}
+
+	/**
+	 * keepNames: 맞힌 키워드 이름과 개수를 기록에 남길지. 판정한 AI 서버와 키워드 순서가 같은지 확인할 수 없으면
+	 * false로, 판정과 횟수는 그대로 하되 이름은 남기지 않는다(번호가 다른 키워드를 가리킬 수 있다).
+	 */
+	public GuessRecord addGuess(String text, List<Integer> matched, List<Integer> bonus, boolean story,
+			String reason, boolean keepNames) {
 		requirePlaying();
 		boolean last = used >= LIMIT;
 		int total = scenario.keywords().size();
@@ -252,7 +261,8 @@ public class Game {
 		// 핵심은 다 맞혔는데 이야기가 어긋나면 "하나 모자람"과 같은 답을 준다(무엇이 틀렸는지는 알리지 않는다).
 		var closeness = correct ? Closeness.CORRECT : Closeness.of(Math.max(1, total - hit.size()));
 		List<String> names = hit.stream().map(n -> scenario.keywords().get(n - 1).name()).toList();
-		var record = new GuessRecord(++seq, text, correct, closeness, names, total, reason);
+		var record = keepNames ? new GuessRecord(++seq, text, correct, closeness, names, total, reason)
+				: new GuessRecord(++seq, text, correct, closeness, null, null, reason);
 		guesses.add(record);
 		// 추리는 틀렸을 때만 사용 횟수를 쓴다. 맞히면 그대로 끝난다.
 		if (!last && !correct) {

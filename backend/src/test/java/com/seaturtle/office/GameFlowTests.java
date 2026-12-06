@@ -95,8 +95,13 @@ class GameFlowTests {
 			if (guess.contains("정답")) {
 				return new GuessVerdict(List.of(1, 2, 3), 3, List.of(1), 1, true, null);
 			}
+			if (guess.contains("이름 없는 예전 AI")) {
+				// 키워드 이름 목록(keywords)을 보내지 않는 예전 AI 서버: 순서를 확인할 수 없다.
+				return new GuessVerdict(List.of(1, 3), 3, List.of(1), 1, true, "비밀 채점 근거", null);
+			}
 			// 오답: 둘째 핵심 키워드가 빠졌고 보너스를 맞혔다.
-			return new GuessVerdict(List.of(1, 3), 3, List.of(1), 1, true, "비밀 채점 근거", null);
+			return new GuessVerdict(List.of(1, 3), 3, List.of(1), 1, true, "비밀 채점 근거", null,
+					List.of("넘겨진 아버지의 권위", "해낼 수 없는 지시", "엄지의 규율"));
 		}
 
 		@Override
@@ -261,6 +266,19 @@ class GameFlowTests {
 		var game = games.start(client, "boys-order").game();
 		assertThatThrownBy(() -> games.guess(client, game.id(), "순서 다름")).isInstanceOf(JudgeException.class);
 		assertThat(reload(game).guesses()).isEmpty();
+	}
+
+	@Test
+	void guessFromOldAiServerIsJudgedButShowsNoNames() {
+		// 순서를 확인할 수 없으면 판정과 횟수는 그대로 하되, 맞힌 이름은 남기지 않는다(한마디만 보인다).
+		var game = games.start(client, "boys-order").game();
+		games.guess(client, game.id(), "이름 없는 예전 AI");
+		var after = reload(game);
+		assertThat(after.used()).isEqualTo(Game.GUESS_COST);
+		assertThat(after.guesses().getFirst().closeness()).isEqualTo(Closeness.ONE_SHORT);
+		assertThat(after.guesses().getFirst().matched()).isNull();
+		assertThat(after.guesses().getFirst().total()).isNull();
+		assertThat(after.keywordFound()).containsExactly(1, 3);
 	}
 
 	@Test

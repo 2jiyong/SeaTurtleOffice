@@ -124,7 +124,9 @@ public class GameService {
 			throw e;
 		}
 		int usedBefore = game.used();
-		game.addGuess(answer, verdict.matched(), verdict.bonus(), verdict.story(), verdict.reason());
+		// 예전 AI 서버는 키워드 이름 목록을 보내지 않아 순서를 확인할 수 없다. 그때는 맞힌 이름을 남기지 않는다.
+		game.addGuess(answer, verdict.matched(), verdict.bonus(), verdict.story(), verdict.reason(),
+				verdict.keywords() != null);
 		Map<String, Object> detail = new LinkedHashMap<>();
 		detail.put("matched", verdict.matched());
 		detail.put("total", verdict.total());

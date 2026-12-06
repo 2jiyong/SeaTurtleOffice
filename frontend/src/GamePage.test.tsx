@@ -14,6 +14,17 @@ vi.mock('./api.ts', async (importActual) => {
 })
 const { api } = await import('./api.ts')
 
+// 소리는 무엇을 어떤 순서로 내는지만 본다. 답·추리 소리는 1.2초·1.3초 뒤에 끝난다고 둔다.
+vi.mock('./sound.ts', () => ({
+  playAnswer: vi.fn(() => 1.2),
+  playGuess: vi.fn(() => 1.3),
+  playHint: vi.fn(),
+  playEnd: vi.fn(),
+  preloadVoices: vi.fn(),
+  unlockAudio: vi.fn(),
+}))
+const sound = await import('./sound.ts')
+
 const game: GameView = {
   id: 'g1',
   scenario: { slug: 's', title: '사건', difficulty: 'normal', problem: '문제', hintCount: 3, cover: null, keywordCount: 3, bonusCount: 1 },
@@ -192,7 +203,7 @@ it('기록이 없으면 응시자의 침묵과 질문 규칙만 짧게 보여 �
 
 describe('추리 결과와 진상 공개', () => {
   it.each([
-    ['ONE_SHORT', '거의 다 왔구나. 조금만 더 들여다보렴.'],
+    ['ONE_SHORT', '거의 다 왔구나.'],
     ['TWO_SHORT', '아직 부족하구나.'],
     ['FAR', '아직 멀었단다.'],
   ] as const)('오답 추리(%s)에는 응시자의 한마디만 보여 주고 개수와 보너스는 보여 주지 않는다', async (closeness, line) => {
@@ -829,3 +840,73 @@ describe('사용량 한도', () => {
   })
 })
 
+
+describe('소리', () => {
+  it('질문의 답은 판정에 맞는 목소리를 낸다', async () => {
+    const user = userEvent.setup()
+    await openGame()
+    vi.mocked(api.ask).mockResolvedValue({ ...game, used: 1, questions: [{ no: 1, seq: 1, text: 'q', answer: 'NO' }] })
+    await user.type(screen.getByRole('textbox', { name: '질문' }), 'q{Enter}')
+    await screen.findByText('아니란다')
+    expect(sound.playAnswer).toHaveBeenCalledWith('no')
+    expect(sound.playHint).not.toHaveBeenCalled()
+  })
+
+  it('반려된 질문은 "다시 물어보렴" 목소리를 낸다', async () => {
+    const user = userEvent.setup()
+    await openGame()
+    vi.mocked(api.ask).mockResolvedValue({ ...game, questions: [{ no: null, seq: 1, text: 'q', answer: 'INVALID_FORM' }] })
+    await user.type(screen.getByRole('textbox', { name: '질문' }), 'q{Enter}')
+    await screen.findByText('다시 물어보렴')
+    expect(sound.playAnswer).toHaveBeenCalledWith('retry')
+  })
+
+  it('질문으로 계시가 열리면 답 목소리를 먼저 내고, 그 소리가 끝난 뒤 계시 소리를 낸다', async () => {
+    const user = userEvent.setup()
+    await openGame({ used: 9 })
+    vi.mocked(api.ask).mockResolvedValue({
+      ...game,
+      used: 10,
+      nextHintAt: 20,
+      questions: [{ no: 10, seq: 10, text: 'q', answer: 'NO' }],
+      hints: [{ no: 1, seq: 11, text: '새 계시', image: null }],
+    })
+    await user.type(screen.getByRole('textbox', { name: '질문' }), 'q{Enter}')
+    await screen.findByRole('dialog', { name: '계시 1' })
+    expect(sound.playAnswer).toHaveBeenCalledWith('no')
+    const at = vi.mocked(sound.playHint).mock.calls[0][0]!
+    expect(at).toBeGreaterThan(1.2)
+  })
+
+  it('계시를 직접 열면 계시 소리를 바로 낸다', async () => {
+    const user = userEvent.setup()
+    await openGame({ used: 10, nextHintAt: 10 })
+    vi.mocked(api.hint).mockResolvedValue({ ...game, used: 10, nextHintAt: 20, hints: [{ no: 1, seq: 1, text: '계시', image: null }] })
+    await user.click(screen.getByRole('button', { name: /계시 1 요청/ }))
+    await screen.findByRole('dialog', { name: '계시 1' })
+    expect(sound.playHint).toHaveBeenCalledWith(0)
+    expect(sound.playAnswer).not.toHaveBeenCalled()
+  })
+
+  it('틀린 추리는 가까운 정도에 맞는 소리를 낸다', async () => {
+    const user = userEvent.setup()
+    await openGame()
+    vi.mocked(api.guess).mockResolvedValue({ ...game, used: 3, guesses: [{ seq: 1, text: '추리', correct: false, closeness: 'ONE_SHORT' }] })
+    await user.click(screen.getByRole('button', { name: '추리 제출' }))
+    await user.type(screen.getByRole('textbox', { name: '추리' }), '추리')
+    await user.click(screen.getByRole('button', { name: '추리 송신' }))
+    await vi.waitFor(() => expect(sound.playGuess).toHaveBeenCalledWith('ONE_SHORT'))
+  })
+
+  it('게임이 끝나면 끝나는 소리만 낸다', async () => {
+    const user = userEvent.setup()
+    await openGame()
+    vi.mocked(api.guess).mockResolvedValue({ ...game, status: 'SOLVED', guesses: [{ seq: 1, text: '추리', correct: true, closeness: 'CORRECT' }] })
+    await user.click(screen.getByRole('button', { name: '추리 제출' }))
+    await user.type(screen.getByRole('textbox', { name: '추리' }), '추리')
+    await user.click(screen.getByRole('button', { name: '추리 송신' }))
+    await vi.waitFor(() => expect(sound.playEnd).toHaveBeenCalledWith('SOLVED'))
+    expect(sound.playGuess).not.toHaveBeenCalled()
+    expect(sound.playAnswer).not.toHaveBeenCalled()
+  })
+})

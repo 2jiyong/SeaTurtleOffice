@@ -1,11 +1,12 @@
 import { trackEvent } from './analytics.ts'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, ApiError, type GameView } from './api.ts'
+import { answerText, api, ApiError, isRejected, type GameView } from './api.ts'
 import ConfirmDialog from './ConfirmDialog.tsx'
 import GuessDialog from './GuessDialog.tsx'
 import { CaseScreen, ReceiveLog, type Pending } from './GameRecords.tsx'
 import RevelationDialog from './RevelationDialog.tsx'
 import SignalCut from './SignalCut.tsx'
+import { playAnswer, playEnd, playGuess, playHint, preloadVoices, unlockAudio } from './sound.ts'
 
 /** 질문 한 번의 최대 글자 수(백엔드 QuestionRequest와 같다). */
 const QUESTION_LIMIT = 200
@@ -52,6 +53,9 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
     else [...document.querySelectorAll<HTMLElement>('.usage-step.open')].pop()?.focus()
   }, [])
 
+  // 응시자의 목소리 파일을 미리 받아 둔다(첫 답부터 목소리가 나오게).
+  useEffect(preloadVoices, [])
+
   useEffect(() => {
     api.game(gameId).then((g) => (g.status === 'PLAYING' ? setGame(g) : onEnded()), (e: Error) =>
       setLoadError(e instanceof ApiError && e.status === 404 ? '기록을 찾을 수 없습니다.' : e.message),
@@ -89,6 +93,7 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
     const seqsOf = (g: GameView) => [...g.questions, ...g.guesses, ...g.hints].map((e) => e.seq)
     const before = new Set(seqsOf(game))
     setFreshSeqs(new Set(seqsOf(next).filter((s) => !before.has(s))))
+    playReceived(next, before)
     if (next.status !== 'PLAYING') {
       // 게임이 끝났다. 새로 열린 계시가 있어도 계시창 대신 결과 페이지로 넘어간다.
       setOpenHint(null)
@@ -115,6 +120,7 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
     e.preventDefault()
     const value = text.trim()
     if (!value || busy || game.finalChance) return
+    unlockAudio()
     setPending({ mode: 'question', text: value })
     setError(null)
     setText('')
@@ -142,6 +148,7 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
   // 실패하면 창을 다시 열어 쓴 글과 오류를 보여 준다(글은 보내고 판정이 끝나야 비운다).
   const submitGuess = async (value: string) => {
     if (busy) return
+    unlockAudio()
     setPending({ mode: 'guess', text: value })
     setError(null)
     closeGuess()
@@ -162,6 +169,7 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
 
   const act = async (fn: () => Promise<GameView>) => {
     if (busy) return
+    unlockAudio()
     setActing(true)
     setError(null)
     try {
@@ -305,4 +313,20 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
       )}
     </section>
   )
+}
+
+/**
+ * 새로 들어온 기록에 맞는 소리를 낸다. 게임이 끝났으면 끝나는 소리만 낸다(신호 단절 연출과 함께).
+ * 질문이나 추리의 답 소리를 먼저 내고, 그로 계시가 열렸으면 답 소리가 끝난 뒤 계시 소리를 낸다.
+ */
+function playReceived(next: GameView, before: Set<number>) {
+  if (next.status !== 'PLAYING') return playEnd(next.status)
+  const question = next.questions.find((q) => !before.has(q.seq))
+  const guess = next.guesses.find((g) => !before.has(g.seq))
+  const answered = question
+    ? playAnswer(isRejected(question) ? 'retry' : answerText(question).tone)
+    : guess && guess.closeness !== 'CORRECT'
+      ? playGuess(guess.closeness)
+      : 0
+  if (next.hints.some((h) => !before.has(h.seq))) playHint(answered ? answered + 0.15 : 0)
 }

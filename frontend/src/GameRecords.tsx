@@ -13,7 +13,7 @@ export type Pending = { mode: 'question' | 'guess'; text: string } | null
 const CLOSENESS_LINES: Record<Closeness, string> = {
   CORRECT: '모두 맞혔구나.',
   // 두 문장은 두 줄로 보여 준다(수신 기록의 답 칸이 너무 길어지지 않게).
-  ONE_SHORT: '거의 다 왔구나.\n조금만 더 들여다보렴.',
+  ONE_SHORT: '거의 다 왔구나.',
   TWO_SHORT: '아직 부족하구나.',
   FAR: '아직 멀었단다.',
 }

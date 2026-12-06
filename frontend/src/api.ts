@@ -249,9 +249,14 @@ export const REJECTED_TEXT: Record<Rejected, { say: string; note: string; tone: 
   },
 }
 
+/** 반려된 질문인가(번호가 없고 횟수를 쓰지 않았다). 예전 기록의 형식 오류는 번호가 있어 반려가 아니다. */
+export function isRejected(q: QuestionRecord) {
+  return q.no === null && q.answer in REJECTED_TEXT
+}
+
 /** 질문 하나에 보일 진행자의 말과 안내 문장 */
 export function answerText(q: QuestionRecord) {
-  if (q.no === null && q.answer in REJECTED_TEXT) return REJECTED_TEXT[q.answer as Rejected]
+  if (isRejected(q)) return REJECTED_TEXT[q.answer as Rejected]
   return ANSWER_TEXT[q.answer]
 }
 

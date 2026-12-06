@@ -202,19 +202,44 @@ it('기록이 없으면 응시자의 침묵과 질문 규칙만 짧게 보여 �
 })
 
 describe('추리 결과와 진상 공개', () => {
-  it.each([
-    ['ONE_SHORT', '거의 다 왔구나.'],
-    ['TWO_SHORT', '아직 부족하구나.'],
-    ['FAR', '아직 멀었단다.'],
-  ] as const)('오답 추리(%s)에는 응시자의 한마디만 보여 주고 개수와 보너스는 보여 주지 않는다', async (closeness, line) => {
-    await openGame({ guesses: [{ seq: 1, text: 't', correct: false, closeness }] })
-    expect(screen.getAllByText(line).length).toBeGreaterThan(0)
-    // 수신 기록(추리 결과)에는 맞힌 개수나 보너스가 나오지 않는다. 사건 파일의 전체 개수 안내와는 별개다.
+  it('오답 추리에는 한마디 아래에 맞힌 개수와 맞힌 이름, 못 맞힌 칸을 보여 준다', async () => {
+    await openGame({ guesses: [{ seq: 1, text: 't', correct: false, closeness: 'ONE_SHORT', matched: ['가', '다'] }] })
     const log = screen.getByRole('list', { name: '수신 기록 목록' })
-    expect(log.textContent).not.toMatch(/핵심 \d/)
+    expect(log.textContent).toContain('거의 다 왔구나.')
+    expect(log.textContent).toContain('핵심 2 / 3')
+    // 맞힌 이름 먼저, 못 맞힌 칸은 뒤
+    expect(log.textContent).toMatch(/가.*다.*\?\?\?/)
+    expect(screen.getAllByLabelText('못 맞힌 핵심')).toHaveLength(1)
     expect(log.textContent).not.toContain('보너스')
+    expect(log.textContent).not.toContain('이야기가 진상과 맞지 않습니다')
   })
 
+  it('핵심을 모두 맞혔는데 틀리면 안내 문장을 붙인다', async () => {
+    await openGame({ guesses: [{ seq: 1, text: 't', correct: false, closeness: 'ONE_SHORT', matched: ['가', '나', '다'] }] })
+    const log = screen.getByRole('list', { name: '수신 기록 목록' })
+    expect(log.textContent).toContain('핵심 3 / 3')
+    expect(log.textContent).toContain('핵심 키워드는 모두 담겼지만, 이야기가 진상과 맞지 않습니다.')
+    expect(log.textContent).not.toContain('???')
+  })
+
+  it('예전 추리는 한마디만 보여 준다', async () => {
+    await openGame({ guesses: [{ seq: 1, text: 't', correct: false, closeness: 'FAR', matched: null }] })
+    const log = screen.getByRole('list', { name: '수신 기록 목록' })
+    expect(log.textContent).toContain('아직 멀었단다.')
+    expect(log.textContent).not.toMatch(/핵심 \d/)
+  })
+
+  it('추리마다 자기 결과만 보여 준다', async () => {
+    await openGame({
+      guesses: [
+        { seq: 1, text: 'a', correct: false, closeness: 'TWO_SHORT', matched: ['가'] },
+        { seq: 2, text: 'b', correct: false, closeness: 'ONE_SHORT', matched: ['가', '나', '다'] },
+      ],
+    })
+    const items = screen.getAllByText(/핵심 \d \/ 3/)
+    expect(items.map((el) => el.textContent)).toEqual(['핵심 1 / 3', '핵심 3 / 3'])
+    expect(screen.getAllByText('핵심 키워드는 모두 담겼지만, 이야기가 진상과 맞지 않습니다.')).toHaveLength(1)
+  })
 })
 
 describe('사용 횟수와 점수', () => {
@@ -367,10 +392,12 @@ describe('응시자 무전 수신 기록', () => {
   })
 
   it('수신 기록 머리와 정답 문구', async () => {
-    await openGame({ guesses: [{ seq: 1, text: 't', correct: true, closeness: 'CORRECT' }] })
+    await openGame({ guesses: [{ seq: 1, text: 't', correct: true, closeness: 'CORRECT', matched: ['가', '나', '다'] }] })
     expect(screen.getByText('수신 기록')).toBeTruthy()
     expect(screen.getByText('응시자와 연결됨')).toBeTruthy()
     expect(screen.getByText('모두 맞혔구나.')).toBeTruthy()
+    // 맞힌 추리에는 개수·이름 줄이 없다.
+    expect(screen.getByRole('list', { name: '수신 기록 목록' }).textContent).not.toMatch(/핵심 \d/)
   })
 
   it('사건 서류에 대표 이미지가 있으면 보여 준다', async () => {

@@ -77,6 +77,11 @@ class GameFlowTests {
 			if (guess.contains("개수 다름")) {
 				return new GuessVerdict(List.of(1), 5, List.of(), 1, true, null);
 			}
+			if (guess.contains("순서 다름")) {
+				// 개수는 같지만 AI 서버는 키워드를 다른 순서로 알고 있다(한쪽만 다시 켠 뒤).
+				return new GuessVerdict(List.of(1), 3, List.of(), 1, true, null, null,
+						List.of("엄지의 규율", "해낼 수 없는 지시", "넘겨진 아버지의 권위"));
+			}
 			if (guess.contains("보너스 다름")) {
 				return new GuessVerdict(List.of(), 3, List.of(), 9, true, null);
 			}
@@ -251,6 +256,27 @@ class GameFlowTests {
 	}
 
 	@Test
+	void guessIsRejectedWhenAiServerKeywordOrderDiffers() {
+		// 번호를 이름으로 바꾸기 전에 두 서버의 키워드 순서가 같은지 본다. 다르면 맞히지 않은 이름이 보일 수 있다.
+		var game = games.start(client, "boys-order").game();
+		assertThatThrownBy(() -> games.guess(client, game.id(), "순서 다름")).isInstanceOf(JudgeException.class);
+		assertThat(reload(game).guesses()).isEmpty();
+	}
+
+	@Test
+	void guessKeepsKeywordTotalAtGuessTime() {
+		// 추리 뒤에 시나리오 핵심이 줄어도, 그 추리의 분모는 추리할 때의 개수다.
+		Scenario s = content.scenario("boys-order").orElseThrow();
+		Game game = new Game(UUID.randomUUID().toString(), client, s);
+		game.addGuess("g", List.of(1, 2), List.of(), true);
+		Scenario shrunk = new Scenario(s.slug(), s.id(), s.title(), s.difficulty(), s.problem(), s.truth(),
+				s.keywords().subList(0, 2), s.bonuses(), s.hints());
+		Game reloaded = Game.restore(game.id(), client, shrunk, game.status(), game.used(), game.seq(),
+				game.questions(), game.guesses(), game.hints(), game.keywordFound(), game.bonusFound(), 0);
+		assertThat(GameDtos.GameView.of(reloaded, images).guesses().getFirst().total()).isEqualTo(3);
+	}
+
+	@Test
 	void questionResponseHasNoKeyField() throws Exception {
 		var game = games.start(client, "boys-order").game();
 		// 응답 본문에 answer는 있고 key는 없다.
@@ -270,6 +296,7 @@ class GameFlowTests {
 				.andExpect(jsonPath("$.guesses[0].matched[0]").value("넘겨진 아버지의 권위"))
 				.andExpect(jsonPath("$.guesses[0].matched[1]").value("엄지의 규율"))
 				.andExpect(jsonPath("$.guesses[0].matched.length()").value(2))
+				.andExpect(jsonPath("$.guesses[0].total").value(3))
 				.andExpect(jsonPath("$.guesses[0].missing").doesNotExist())
 				.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
 		// 못 맞힌 키워드의 이름과 맞힌 키워드의 설명은 응답 어디에도 없다.

@@ -59,6 +59,8 @@ export interface GuessRecord {
   closeness: Closeness
   /** 이 추리에서 맞힌 핵심 키워드 이름(시나리오 순서). 이 기능 이전 추리는 null. */
   matched?: string[] | null
+  /** 이 추리를 낼 때의 핵심 키워드 개수(분모). 시나리오가 나중에 바뀌어도 그대로다. 이 기능 이전 추리는 null. */
+  total?: number | null
 }
 
 export interface Reveal {

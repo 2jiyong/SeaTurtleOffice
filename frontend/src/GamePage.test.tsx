@@ -222,6 +222,15 @@ describe('추리 결과와 진상 공개', () => {
     expect(log.textContent).not.toContain('???')
   })
 
+  it('분모는 추리할 때의 핵심 개수를 쓴다', async () => {
+    // 지금 시나리오는 핵심 3개(keywordCount)지만, 이 추리는 핵심이 4개일 때 냈다.
+    await openGame({ guesses: [{ seq: 1, text: 't', correct: false, closeness: 'ONE_SHORT', matched: ['가', '나', '다'], total: 4 }] })
+    const log = screen.getByRole('list', { name: '수신 기록 목록' })
+    expect(log.textContent).toContain('핵심 3 / 4')
+    expect(screen.getAllByLabelText('못 맞힌 핵심')).toHaveLength(1)
+    expect(log.textContent).not.toContain('이야기가 진상과 맞지 않습니다')
+  })
+
   it('예전 추리는 한마디만 보여 준다', async () => {
     await openGame({ guesses: [{ seq: 1, text: 't', correct: false, closeness: 'FAR', matched: null }] })
     const log = screen.getByRole('list', { name: '수신 기록 목록' })

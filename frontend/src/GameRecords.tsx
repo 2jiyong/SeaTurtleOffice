@@ -156,7 +156,7 @@ export function ReceiveLog({
                   className={`ans ${e.item.correct ? 's-yes' : 's-guess'}`}
                 />
                 {!e.item.correct && e.item.matched && (
-                  <GuessKeywords matched={e.item.matched} total={game.scenario.keywordCount} />
+                  <GuessKeywords matched={e.item.matched} total={e.item.total ?? game.scenario.keywordCount} />
                 )}
               </li>
             )

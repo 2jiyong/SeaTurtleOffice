@@ -59,6 +59,10 @@ class GameEntryEntity {
 	@JdbcTypeCode(SqlTypes.ARRAY)
 	String[] matched;
 
+	/** 추리할 때의 핵심 키워드 개수. 이 칸이 생기기 전의 추리는 null. */
+	@Column(name = "keyword_total")
+	Integer keywordTotal;
+
 	/** 질문의 명제(화면에 보인다). 반려·예전 기록은 null. */
 	String proposition;
 

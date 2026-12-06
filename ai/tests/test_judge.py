@@ -77,7 +77,8 @@ def test_fake_judge_flow(client):
     r = client.post("/judge/guess", json={"scenario": "boys-order", "guess": "모르겠어요"})
     assert r.status_code == 200
     assert {k: v for k, v in r.json().items() if k != "metrics"} == {
-        "matched": [], "total": 3, "bonus": [], "bonusTotal": 1, "story": False, "reason": "가짜 판정기"}
+        "matched": [], "total": 3, "bonus": [], "bonusTotal": 1, "story": False, "reason": "가짜 판정기",
+        "keywords": ["넘겨진 아버지의 권위", "해낼 수 없는 지시", "엄지의 규율"]}
 
 
 def test_unknown_scenario_is_404(client):
@@ -222,7 +223,8 @@ def test_guess_numbers_are_cleaned(client):
     try:
         r = client.post("/judge/guess", json={"scenario": "boys-order", "guess": "g"})
         assert {k: v for k, v in r.json().items() if k != "metrics"} == {
-            "matched": [1, 3], "total": 3, "bonus": [1], "bonusTotal": 1, "story": True, "reason": "r"}
+            "matched": [1, 3], "total": 3, "bonus": [1], "bonusTotal": 1, "story": True, "reason": "r",
+            "keywords": ["넘겨진 아버지의 권위", "해낼 수 없는 지시", "엄지의 규율"]}
     finally:
         app.state.judge = saved
 

@@ -82,8 +82,11 @@ class GameStoreTests {
 		Game game = store.create(client, scenario());
 		game.addGuess("g", List.of(1), List.of(), false);
 		store.save(game);
-		jdbc.sql("update game_entries set matched = null where game_id = ?::uuid").param(game.id()).update();
-		assertThat(store.find(client, game.id()).orElseThrow().guesses().getFirst().matched()).isNull();
+		jdbc.sql("update game_entries set matched = null, keyword_total = null where game_id = ?::uuid")
+				.param(game.id()).update();
+		var guess = store.find(client, game.id()).orElseThrow().guesses().getFirst();
+		assertThat(guess.matched()).isNull();
+		assertThat(guess.total()).isNull();
 	}
 
 	@Test

@@ -131,6 +131,7 @@ public class GameStore {
 			e.correct = g.correct();
 			e.closeness = g.closeness();
 			e.matched = g.matched() == null ? null : g.matched().toArray(String[]::new);
+			e.keywordTotal = g.total();
 			e.reason = g.reason();
 			result.add(e);
 		}
@@ -160,7 +161,7 @@ public class GameStore {
 					case QUESTION -> questions.add(
 							new Game.QuestionRecord(e.no, e.seq, e.text, e.answer, e.proposition, e.reason));
 					case GUESS -> guesses.add(new Game.GuessRecord(e.seq, e.text, e.correct, e.closeness,
-							e.matched == null ? null : List.of(e.matched), e.reason));
+							e.matched == null ? null : List.of(e.matched), e.keywordTotal, e.reason));
 					case HINT -> hints.add(new Game.HintRecord(e.no, e.seq, e.text));
 				}
 			}

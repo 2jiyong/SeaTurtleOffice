@@ -117,12 +117,14 @@ public final class GameDtos {
 	/**
 	 * 화면에 보내는 추리. 채점 근거(reason)는 넣지 않는다.
 	 * matched: 이 추리에서 맞힌 핵심 키워드 이름(추리할 때 저장한 이름). 설명과 못 맞힌 키워드는 넣지 않는다.
-	 * 이 기능 이전 추리는 null.
+	 * total: 추리할 때의 핵심 키워드 개수(화면의 분모).
+	 * 이 기능 이전 추리는 둘 다 null.
 	 */
-	public record GuessView(int seq, String text, boolean correct, Closeness closeness, List<String> matched) {
+	public record GuessView(int seq, String text, boolean correct, Closeness closeness, List<String> matched,
+			Integer total) {
 
 		static GuessView of(Game.GuessRecord g) {
-			return new GuessView(g.seq(), g.text(), g.correct(), g.closeness(), g.matched());
+			return new GuessView(g.seq(), g.text(), g.correct(), g.closeness(), g.matched(), g.total());
 		}
 	}
 

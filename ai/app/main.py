@@ -75,13 +75,16 @@ class GuessRequest(BaseModel):
 
 class GuessResult(BaseModel):
     """번호는 1부터. 백엔드는 이 번호로 얼마나 가까운지만 계산해 화면에 보낸다.
-    story: 답안 전체가 진상과 맞는 이야기인가. 핵심을 다 맞혀도 이것이 거짓이면 정답이 아니다."""
+    story: 답안 전체가 진상과 맞는 이야기인가. 핵심을 다 맞혀도 이것이 거짓이면 정답이 아니다.
+    keywords: 이 서버가 읽은 핵심 키워드 이름(번호 순서). 백엔드가 자기 순서와 같은지 확인한 뒤에만
+    번호를 이름으로 바꿔 화면에 보낸다(순서가 다르면 맞히지 않은 이름이 보일 수 있다)."""
 
     matched: list[int]
     total: int
     bonus: list[int]
     bonusTotal: int
     story: bool
+    keywords: list[str]
     # 백엔드가 DB에만 남긴다(화면에는 보내지 않는다).
     reason: str
     metrics: Metrics
@@ -215,7 +218,7 @@ async def judge_guess(body: GuessRequest, request: Request) -> GuessResult:
              scenario.slug, matched, total, bonus, bonus_total, result.story, body.guess, result.reason, _cost(spent),
              extra={"scenario": scenario.slug, **_log_fields(spent)})
     return GuessResult(matched=matched, total=total, bonus=bonus, bonusTotal=bonus_total, story=result.story,
-                       reason=result.reason,
+                       keywords=[k.name for k in scenario.keywords], reason=result.reason,
                        metrics=Metrics(**spent))
 
 

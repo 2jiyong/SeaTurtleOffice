@@ -403,6 +403,6 @@ docker compose -f compose.prod.yaml --env-file deploy/local.env down -v   # 시�
 ## 테스트
 ```bash
 cd ai && uv run pytest        # 세계관·시나리오 읽기, uses ID 검사, 프롬프트, API
-cd backend && ./gradlew test  # Docker 필요(Testcontainers로 PostgreSQL을 띄운다). 시나리오 읽기, 게임 흐름(가짜 판정기), AI 서버와 핵심 포인트 수 대조
+cd backend && ./gradlew test  # Docker 필요(Testcontainers로 PostgreSQL을 띄운다). 시나리오 읽기, 게임 흐름(가짜 판정기), AI 서버와 핵심 키워드 수·순서 대조
 cd frontend && npm test       # 요청 진행 중 버튼 잠금, 소리 순서(답 목소리 → 계시)
 ```

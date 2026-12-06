@@ -25,3 +25,6 @@ deploy/local.env
 
 # 점검 스위치(서버에서만 켠다)
 maintenance/on
+
+# 운영 질문을 내 컴퓨터에서 보는 HTML
+.local-reports/

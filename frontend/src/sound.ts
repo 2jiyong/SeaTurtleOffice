@@ -68,7 +68,7 @@ function audio(): AudioContext | null {
   const data = noiseBuf.getChannelData(0)
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
   crackleBuf = makeCrackle(ctx)
-  loadVoices(ctx)
+  decodeVoices(ctx)
   return ctx
 }
 
@@ -171,12 +171,14 @@ let voiceOn = true
 /** 목소리를 켜고 끈다(미리 듣기 화면에서 비교할 때). 켜면 그때 파일을 받는다. */
 export function setVoiceOn(on: boolean) {
   voiceOn = on
-  if (on && ctx) loadVoices(ctx)
+  if (on) preloadVoices()
 }
 
 /**
  * 목소리 파일을 미리 받아 둔다(사건 화면을 열 때). 오디오는 사용자가 누르기 전에는 깨울 수 없어서,
- * 파일만 먼저 받고 소리로 푸는 것은 오디오를 깨울 때 한다. 오디오를 못 쓰는 곳에서는 받지 않는다.
+ * 파일만 먼저 받고 소리로 푸는 것은 오디오를 깨울 때 한다(이미 깨어 있으면 바로 푼다).
+ * 목록에서 사건을 누르며 오디오를 깨워도 파일은 받지 않는다. 받는 것은 이 함수를 부르는 화면에서만이다.
+ * 오디오를 못 쓰는 곳에서는 받지 않는다.
  */
 export function preloadVoices() {
   if (!voiceOn || voiceBytes || typeof window === 'undefined' || !window.AudioContext) return
@@ -188,10 +190,11 @@ export function preloadVoices() {
   )
   // 받지 못한 파일은 소리로 풀 때 건너뛴다. 여기서는 처리되지 않은 거절 경고만 막는다.
   voiceBytes.forEach((p) => p.catch(() => {}))
+  if (ctx) decodeVoices(ctx)
 }
 
-function loadVoices(c: AudioContext) {
-  preloadVoices()
+/** 받아 둔(또는 받는 중인) 목소리 파일을 소리로 푼다. 받아 둔 것이 없으면 아무것도 하지 않는다. */
+function decodeVoices(c: AudioContext) {
   voiceBytes?.forEach((bytes, v) =>
     !voiceBufs.has(v) &&
     bytes

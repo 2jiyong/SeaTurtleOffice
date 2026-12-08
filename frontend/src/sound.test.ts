@@ -37,6 +37,19 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('사건 열람 소리', () => {
+  it('소리를 꺼 두었으면 오디오를 만들지 않는다', async () => {
+    localStorage.setItem('sound-muted', '1')
+    try {
+      const sound = await import('./sound.ts')
+      sound.playOpen()
+      expect(FakeAudioContext.last).toBeNull()
+    } finally {
+      localStorage.removeItem('sound-muted')
+    }
+  })
+})
+
 describe('목소리 파일 받기', () => {
   it('오디오를 깨우기만 해서는(목록에서 사건을 누를 때) 목소리 파일을 받지 않는다', async () => {
     const sound = await import('./sound.ts')

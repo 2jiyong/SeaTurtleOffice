@@ -8,7 +8,6 @@ import * as sound from './sound.ts'
 vi.mock('./sound.ts', async (importActual) => ({
   ...(await importActual<typeof import('./sound.ts')>()),
   playOpen: vi.fn(),
-  unlockAudio: vi.fn(),
 }))
 
 vi.mock('./api.ts', async (importActual) => {
@@ -87,11 +86,10 @@ describe('이 기기의 진행 상태', () => {
     expect(api.start).toHaveBeenCalledWith('boys-order')
   })
 
-  it('사건을 누른 순간 오디오를 깨우고 열람 소리를 낸다', async () => {
+  it('사건을 누른 순간 열람 소리를 낸다', async () => {
     vi.mocked(api.start).mockReturnValueOnce(new Promise(() => {}))
     render(<ScenarioList onOpen={() => {}} />)
     fireEvent.click(await screen.findByText('열 개의 손목'))
-    expect(sound.unlockAudio).toHaveBeenCalled()
     expect(sound.playOpen).toHaveBeenCalledTimes(1)
   })
 

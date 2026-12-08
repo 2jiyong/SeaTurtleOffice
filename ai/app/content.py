@@ -63,7 +63,7 @@ class Scenario:
     hints: list[str] = field(default_factory=list)
     # 진상을 장소·인물·사물로 정리한 판정용 자료. 플레이어에게 보이지 않는다.
     case_info: str = ""
-    # 이 사건에 적용되는 세계관 규칙(상세 문서에서 골라 옮긴 것). 판정 때 사건 자료로 들어가 근거로 쓰인다.
+    # 이 사건에 나오는 집단·기술·금기의 설정(상세 문서에서 골라 옮긴 것). 판정 때 사건 자료로 들어가 근거로 쓰인다.
     background: str = ""
 
 

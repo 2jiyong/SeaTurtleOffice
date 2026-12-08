@@ -328,6 +328,7 @@ def test_background_goes_into_case(content):
     s = content.scenario("boys-order")
     assert "검지" in s.background
     prompt = JudgePrompts(content, 40).question(s, [], "질문").system
-    case = prompt[prompt.index("<사건>"):prompt.index("</사건>")]
+    # 규칙 문장에도 <사건>이 나오므로, 한 줄을 차지한 태그로 자료 구획을 찾는다.
+    case = prompt[prompt.index("\n<사건>\n"):prompt.index("\n</사건>\n")]
     assert case.index("## [사건 정보]") < case.index("## [배경]") < case.index("## [힌트]")
     assert s.background in case

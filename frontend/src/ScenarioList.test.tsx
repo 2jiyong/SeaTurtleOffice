@@ -3,6 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, type MyGame } from './api.ts'
 import App from './App.tsx'
 import ScenarioList from './ScenarioList.tsx'
+import * as sound from './sound.ts'
+
+vi.mock('./sound.ts', async (importActual) => ({
+  ...(await importActual<typeof import('./sound.ts')>()),
+  playOpen: vi.fn(),
+}))
 
 vi.mock('./api.ts', async (importActual) => {
   const actual = await importActual<typeof import('./api.ts')>()
@@ -78,6 +84,13 @@ describe('이 기기의 진행 상태', () => {
     fireEvent.click(await screen.findByText('열 개의 손목'))
     await vi.waitFor(() => expect(onOpen).toHaveBeenCalledWith(game))
     expect(api.start).toHaveBeenCalledWith('boys-order')
+  })
+
+  it('사건을 누른 순간 열람 소리를 낸다', async () => {
+    vi.mocked(api.start).mockReturnValueOnce(new Promise(() => {}))
+    render(<ScenarioList onOpen={() => {}} />)
+    fireEvent.click(await screen.findByText('열 개의 손목'))
+    expect(sound.playOpen).toHaveBeenCalledTimes(1)
   })
 
   it('사건을 열면 통계에 case_open을 slug와 함께 남긴다', async () => {

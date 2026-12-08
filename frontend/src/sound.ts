@@ -2,7 +2,7 @@ import type { Closeness, GameStatus, Tone } from './api.ts'
 
 /**
  * 효과음과 응시자의 목소리.
- * - 효과음(무전 잡음, 신호음, 계시, 끝 장면)은 음원 파일 없이 Web Audio로 그 자리에서 만든다.
+ * - 효과음(사건 열람, 무전 잡음, 신호음, 계시, 끝 장면)은 음원 파일 없이 Web Audio로 그 자리에서 만든다.
  * - 목소리는 대사 하나에 녹음 파일 하나(frontend/public/voice/)를 낸다.
  * AudioContext가 없는 곳(테스트의 jsdom 등)에서는 아무 소리도 내지 않는다.
  * 음소거 여부는 이 기기의 localStorage에 남는다. 소리는 개발 서버의 #/sounds에서 미리 들을 수 있다.
@@ -68,7 +68,7 @@ function audio(): AudioContext | null {
   const data = noiseBuf.getChannelData(0)
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
   crackleBuf = makeCrackle(ctx)
-  loadVoices(ctx)
+  decodeVoices(ctx)
   return ctx
 }
 
@@ -171,12 +171,14 @@ let voiceOn = true
 /** 목소리를 켜고 끈다(미리 듣기 화면에서 비교할 때). 켜면 그때 파일을 받는다. */
 export function setVoiceOn(on: boolean) {
   voiceOn = on
-  if (on && ctx) loadVoices(ctx)
+  if (on) preloadVoices()
 }
 
 /**
  * 목소리 파일을 미리 받아 둔다(사건 화면을 열 때). 오디오는 사용자가 누르기 전에는 깨울 수 없어서,
- * 파일만 먼저 받고 소리로 푸는 것은 오디오를 깨울 때 한다. 오디오를 못 쓰는 곳에서는 받지 않는다.
+ * 파일만 먼저 받고 소리로 푸는 것은 오디오를 깨울 때 한다(이미 깨어 있으면 바로 푼다).
+ * 목록에서 사건을 누르며 오디오를 깨워도 파일은 받지 않는다. 받는 것은 이 함수를 부르는 화면에서만이다.
+ * 오디오를 못 쓰는 곳에서는 받지 않는다.
  */
 export function preloadVoices() {
   if (!voiceOn || voiceBytes || typeof window === 'undefined' || !window.AudioContext) return
@@ -188,10 +190,11 @@ export function preloadVoices() {
   )
   // 받지 못한 파일은 소리로 풀 때 건너뛴다. 여기서는 처리되지 않은 거절 경고만 막는다.
   voiceBytes.forEach((p) => p.catch(() => {}))
+  if (ctx) decodeVoices(ctx)
 }
 
-function loadVoices(c: AudioContext) {
-  preloadVoices()
+/** 받아 둔(또는 받는 중인) 목소리 파일을 소리로 푼다. 받아 둔 것이 없으면 아무것도 하지 않는다. */
+function decodeVoices(c: AudioContext) {
   voiceBytes?.forEach((bytes, v) =>
     !voiceBufs.has(v) &&
     bytes
@@ -361,6 +364,24 @@ export function playGuess(closeness: Exclude<Closeness, 'CORRECT'>) {
     beep(c, DECODE_S + 0.12, closeness === 'ONE_SHORT' ? 740 : 620, 0.22, 0.14)
   }
   return DECODE_S + 0.56
+}
+
+/**
+ * 사건을 열람했다(목록에서 사건을 누른 순간). 응시자와의 교신 채널이 열리는 소리:
+ * 무전기 스위치가 딸깍 켜지고 → 치익 하고 채널이 열렸다 닫힌 뒤 → 연결을 알리는 두 음이 올라간다.
+ * 화면이 바로 넘어가므로 0.7초 안에 끝낸다.
+ */
+export function playOpen() {
+  const c = ready()
+  if (!c) return
+  // 스위치: 높은 딸깍과 그 밑의 낮은 툭
+  beep(c, 0, 1800, 0.03, 0.12, 'square', 900)
+  beep(c, 0, 120, 0.07, 0.2, 'sine', 60)
+  // 채널이 열리는 치익(무전 스퀠치)
+  crackle(c, 0.05, 0.32, 0.06)
+  // 연결음: 부드럽게 두 번, 올라가며
+  beep(c, 0.42, 660, 0.08, 0.09, 'triangle')
+  beep(c, 0.52, 990, 0.16, 0.09, 'triangle')
 }
 
 /** 계시가 열렸다. at초 뒤에 울린다(답 소리가 함께 나면 그 뒤에). */

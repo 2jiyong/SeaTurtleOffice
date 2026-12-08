@@ -1,6 +1,6 @@
 import { ANSWER_TEXT, type Closeness, type Tone } from './api.ts'
 import { useEffect, useState } from 'react'
-import { playAnswer, playEnd, playGuess, playHint, preloadVoices, setVoiceOn, unlockAudio } from './sound.ts'
+import { playAnswer, playEnd, playGuess, playHint, playOpen, preloadVoices, setVoiceOn, unlockAudio } from './sound.ts'
 
 const TONES: Tone[] = ['yes', 'no', 'partial', 'irrelevant', 'invalid']
 const toneSay = (t: Tone) => Object.values(ANSWER_TEXT).find((a) => a.tone === t)!.say
@@ -21,6 +21,10 @@ export default function SoundLab() {
   return (
     <section className="sound-lab">
       <h2>효과음 미리 듣기</h2>
+      <h3>사건 열람</h3>
+      <div className="sound-lab-row">
+        <button className="btn" onClick={play(() => playOpen())}>사건 열람</button>
+      </div>
       <h3>질문의 답</h3>
       <div className="sound-lab-row">
         <button

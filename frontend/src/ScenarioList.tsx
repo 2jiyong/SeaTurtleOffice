@@ -2,6 +2,7 @@ import { trackEvent } from './analytics.ts'
 import { useEffect, useRef, useState } from 'react'
 import { api, progressLabel, type GameView, type MyGame, type ScenarioSummary } from './api.ts'
 import Risk from './Risk.tsx'
+import { playOpen, unlockAudio } from './sound.ts'
 import WatcherEye from './WatcherEye.tsx'
 
 /** 진행 상태 표시의 색 갈래 */
@@ -35,6 +36,9 @@ export default function ScenarioList({ onOpen }: { onOpen: (game: GameView) => v
   }, [])
 
   const start = async (slug: string) => {
+    // 누른 순간에 소리를 낸다(사파리는 클릭 안에서 오디오를 깨워야 소리가 난다).
+    unlockAudio()
+    playOpen()
     setStarting(slug)
     setError(null)
     try {

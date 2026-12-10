@@ -32,7 +32,9 @@ import com.seaturtle.office.game.ClientIdFilter;
 import com.seaturtle.office.game.Game;
 import com.seaturtle.office.game.GameDtos;
 import com.seaturtle.office.game.GameEndedException;
+import com.seaturtle.office.game.GameNotFoundException;
 import com.seaturtle.office.game.GameService;
+import com.seaturtle.office.game.GameStore;
 import com.seaturtle.office.game.Closeness;
 import com.seaturtle.office.game.GameStatus;
 import com.seaturtle.office.game.Grade;
@@ -124,6 +126,9 @@ class GameFlowTests {
 
 	@Autowired
 	StubJudge judge;
+
+	@Autowired
+	GameStore store;
 
 	@Autowired
 	MockMvc mvc;
@@ -703,5 +708,111 @@ class GameFlowTests {
 	@Test
 	void resetUnknownGameIs404() throws Exception {
 		mvc.perform(MockMvcRequestBuilders.delete("/api/games/not-a-uuid").cookie(cookie())).andExpect(status(404));
+	}
+
+	// ── 질문 표시(★) ──
+
+	MockHttpServletRequestBuilder put(String url) {
+		return MockMvcRequestBuilders.put(url).cookie(cookie());
+	}
+
+	/** 표시를 켜거나 끄는 요청 */
+	MockHttpServletRequestBuilder pin(Game game, int seq, String body) {
+		return put("/api/games/" + game.id() + "/questions/" + seq + "/pin").contentType(APPLICATION_JSON).content(body);
+	}
+
+	@Test
+	void pinQuestionIsSavedAndShown() throws Exception {
+		var game = games.start(client, "boys-order").game();
+		games.ask(client, game.id(), "첫 질문");
+		mvc.perform(pin(game, 1, "{\"pinned\":true}")).andExpect(status(204));
+		mvc.perform(get("/api/games/" + game.id())).andExpect(jsonPath("$.questions[0].pinned").value(true));
+		// 같은 값을 다시 보내도 같고, 끄면 꺼진다.
+		mvc.perform(pin(game, 1, "{\"pinned\":true}")).andExpect(status(204));
+		assertThat(reload(game).questions().getFirst().pinned()).isTrue();
+		mvc.perform(pin(game, 1, "{\"pinned\":false}")).andExpect(status(204));
+		assertThat(reload(game).questions().getFirst().pinned()).isFalse();
+	}
+
+	@Test
+	void pinDoesNotChangeVersionOrUsage() throws Exception {
+		var game = games.start(client, "boys-order").game();
+		games.ask(client, game.id(), "첫 질문");
+		var before = reload(game);
+		mvc.perform(pin(game, 1, "{\"pinned\":true}")).andExpect(status(204));
+		var after = reload(game);
+		assertThat(after.version()).isEqualTo(before.version());
+		assertThat(after.used()).isEqualTo(before.used());
+	}
+
+	@Test
+	void pinSurvivesNextQuestion() throws Exception {
+		var game = games.start(client, "boys-order").game();
+		games.ask(client, game.id(), "첫 질문");
+		mvc.perform(pin(game, 1, "{\"pinned\":true}")).andExpect(status(204));
+		games.ask(client, game.id(), "둘째 질문");
+		assertThat(reload(game).questions()).extracting(Game.QuestionRecord::pinned).containsExactly(true, false);
+	}
+
+	@Test
+	void rejectedQuestionCanBePinned() throws Exception {
+		var game = games.start(client, "boys-order").game();
+		games.ask(client, game.id(), "반려될 질문");
+		mvc.perform(pin(game, 1, "{\"pinned\":true}")).andExpect(status(204));
+		assertThat(reload(game).questions().getFirst().pinned()).isTrue();
+	}
+
+	@Test
+	void pinOnlyQuestions() throws Exception {
+		var game = games.start(client, "boys-order").game();
+		games.guess(client, game.id(), "모르겠어요");
+		int guessSeq = reload(game).guesses().getFirst().seq();
+		mvc.perform(pin(game, guessSeq, "{\"pinned\":true}")).andExpect(status(404));
+		mvc.perform(pin(game, 99, "{\"pinned\":true}")).andExpect(status(404));
+	}
+
+	@Test
+	void pinOtherDeviceOrHiddenGameIs404() throws Exception {
+		var game = games.start(client, "boys-order").game();
+		games.ask(client, game.id(), "첫 질문");
+		var stranger = new Cookie(ClientIdFilter.COOKIE, UUID.randomUUID().toString());
+		mvc.perform(MockMvcRequestBuilders.put("/api/games/" + game.id() + "/questions/1/pin").cookie(stranger)
+				.contentType(APPLICATION_JSON).content("{\"pinned\":true}")).andExpect(status(404));
+		mvc.perform(MockMvcRequestBuilders.delete("/api/games/" + game.id()).cookie(cookie())).andExpect(status(204));
+		mvc.perform(pin(game, 1, "{\"pinned\":true}")).andExpect(status(404));
+	}
+
+	@Test
+	void pinEndedGameIs409() throws Exception {
+		var game = games.start(client, "boys-order").game();
+		games.ask(client, game.id(), "첫 질문");
+		mvc.perform(pin(game, 1, "{\"pinned\":true}")).andExpect(status(204));
+		mvc.perform(post("/api/games/" + game.id() + "/give-up")).andExpect(jsonPath("$.questions[0].pinned").value(true));
+		mvc.perform(pin(game, 1, "{\"pinned\":false}")).andExpect(status(409));
+		assertThat(reload(game).questions().getFirst().pinned()).isTrue();
+	}
+
+	@Test
+	void storeChecksGameStateInsideThePinTransaction() {
+		// 서비스의 확인과 저장 사이에 다른 탭이 판을 끝내거나 숨겨도, 저장하는 쪽이 같은 트랜잭션에서 다시 확인한다.
+		var ended = games.start(client, "boys-order").game();
+		games.ask(client, ended.id(), "첫 질문");
+		games.giveUp(client, ended.id());
+		assertThatThrownBy(() -> store.pin(client, ended.id(), 1, true)).isInstanceOf(GameEndedException.class);
+		assertThat(reload(ended).questions().getFirst().pinned()).isFalse();
+
+		var hidden = games.start(client, "one-week").game();
+		games.ask(client, hidden.id(), "첫 질문");
+		games.reset(client, hidden.id());
+		assertThatThrownBy(() -> store.pin(client, hidden.id(), 1, true)).isInstanceOf(GameNotFoundException.class);
+		assertThatThrownBy(() -> store.pin(UUID.randomUUID().toString(), ended.id(), 1, true))
+				.isInstanceOf(GameNotFoundException.class);
+	}
+
+	@Test
+	void pinRequiresBoolean() throws Exception {
+		var game = games.start(client, "boys-order").game();
+		games.ask(client, game.id(), "첫 질문");
+		mvc.perform(pin(game, 1, "{}")).andExpect(status(400));
 	}
 }

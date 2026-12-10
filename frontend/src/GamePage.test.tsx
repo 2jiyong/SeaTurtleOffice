@@ -9,7 +9,7 @@ vi.mock('./api.ts', async (importActual) => {
   const actual = await importActual<typeof import('./api.ts')>()
   return {
     ...actual,
-    api: { game: vi.fn(), ask: vi.fn(), guess: vi.fn(), hint: vi.fn(), giveUp: vi.fn() },
+    api: { game: vi.fn(), ask: vi.fn(), guess: vi.fn(), hint: vi.fn(), giveUp: vi.fn(), pin: vi.fn() },
   }
 })
 const { api } = await import('./api.ts')
@@ -275,25 +275,26 @@ describe('사용 횟수와 점수', () => {
     expect(screen.queryByRole('button', { name: /계시 \d 요청/ })).toBeNull()
   })
 
-  it('마지막 기회에는 질문을 막고 추리 창을 바로 연다', async () => {
+  it('마지막 기회에는 질문을 막고 추리 작성을 바로 연다', async () => {
     vi.mocked(api.game).mockResolvedValue({ ...game, used: 40, finalChance: true, nextHintAt: null })
     render(<GamePage gameId="g1" onExit={() => {}} onEnded={() => {}} />)
-    expect(await screen.findByText('질문을 모두 썼습니다. 마지막 추리 기회가 한 번 남았습니다.')).toBeTruthy()
+    // 추리 작성은 화면이 그려진 뒤 효과에서 열린다.
+    const region = await screen.findByRole('region', { name: '추리 작성' })
+    expect(region.textContent).toContain('질문을 모두 썼습니다. 마지막 추리 기회가 한 번 남았습니다.')
+    expect(region.textContent).toContain('이 추리는 횟수를 쓰지 않습니다.')
+    await userEvent.click(screen.getByRole('button', { name: '돌아가기' }))
     expect((screen.getByRole('textbox', { name: '질문' }) as HTMLTextAreaElement).disabled).toBe(true)
-    // 추리 창은 화면이 그려진 뒤 효과에서 열린다.
-    const dialog = await screen.findByRole('dialog', { name: '추리 제출' })
-    expect(dialog.textContent).toContain('이 추리는 횟수를 쓰지 않습니다.')
   })
 
-  it('마지막 기회에 추리 창을 닫아도 추리 제출 버튼으로 다시 연다', async () => {
+  it('마지막 기회에 추리 작성에서 돌아가도 추리 제출 버튼으로 다시 연다', async () => {
     const user = userEvent.setup()
     vi.mocked(api.game).mockResolvedValue({ ...game, used: 40, finalChance: true, nextHintAt: null })
     render(<GamePage gameId="g1" onExit={() => {}} onEnded={() => {}} />)
-    await screen.findByRole('dialog', { name: '추리 제출' })
-    await user.click(screen.getByRole('button', { name: '취소' }))
-    expect(screen.queryByRole('dialog', { name: '추리 제출' })).toBeNull()
+    await screen.findByRole('region', { name: '추리 작성' })
+    await user.click(screen.getByRole('button', { name: '돌아가기' }))
+    expect(screen.queryByRole('region', { name: '추리 작성' })).toBeNull()
     await user.click(screen.getByRole('button', { name: '추리 제출' }))
-    expect(screen.getByRole('dialog', { name: '추리 제출' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: '추리 작성' })).toBeTruthy()
   })
 
   it('질문 응답으로 받은 게임 상태로 화면을 바꾼다', async () => {
@@ -496,51 +497,55 @@ describe('계시창 초점', () => {
   })
 })
 
-describe('추리 창', () => {
-  it('추리 제출을 누르면 창이 뜨고, 넓은 추리 칸에 초점과 비용 안내가 있다', async () => {
+describe('추리 작성 모드', () => {
+  it('추리 제출을 누르면 송신 단말이 추리 작성 모드가 되고, 수신 기록은 그대로 보인다', async () => {
     const user = userEvent.setup()
-    await openGame()
+    await openGame({ questions: [{ no: 1, seq: 1, text: '앞의 질문', answer: 'YES' }] })
     await user.click(screen.getByRole('button', { name: '추리 제출' }))
-    const dialog = screen.getByRole('dialog', { name: '추리 제출' })
+    const dialog = screen.getByRole('region', { name: '추리 작성' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('textbox', { name: '질문' })).toBeNull()
+    expect(screen.getByRole('heading', { name: '수신 기록' })).toBeTruthy()
+    expect(screen.getByText('앞의 질문')).toBeTruthy()
     const box = within(dialog).getByRole('textbox', { name: '추리' }) as HTMLTextAreaElement
     expect(box.maxLength).toBe(1000)
     expect(document.activeElement).toBe(box)
     expect(dialog.textContent).toContain('추리가 틀리면 사용 3을 씁니다.')
   })
 
-  it('틀린 추리를 보내면 창이 닫히고 질문 입력창으로 돌아간다(질문으로 보내지 않는다)', async () => {
+  it('틀린 추리를 보내면 작성 모드가 닫히고 질문 입력창으로 돌아간다(질문으로 보내지 않는다)', async () => {
     const user = userEvent.setup()
     await openGame()
     vi.mocked(api.guess).mockResolvedValue({ ...game, used: 3, guesses: [{ seq: 1, text: '내 추리', correct: false, closeness: 'FAR' }] })
     await user.click(screen.getByRole('button', { name: '추리 제출' }))
     await user.type(screen.getByRole('textbox', { name: '추리' }), '내 추리')
     await user.click(screen.getByRole('button', { name: '추리 송신' }))
-    await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: '추리 제출' })).toBeNull())
+    await vi.waitFor(() => expect(screen.queryByRole('region', { name: '추리 작성' })).toBeNull())
     expect(api.guess).toHaveBeenCalledWith('g1', '내 추리')
     expect(api.ask).not.toHaveBeenCalled()
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '질문' }))
   })
 
-  it('송신이 실패하면 창을 닫지 않고 쓴 글과 오류를 그대로 둔다', async () => {
+  it('송신이 실패하면 작성 모드를 닫지 않고 쓴 글과 오류를 그대로 둔다', async () => {
     const user = userEvent.setup()
     await openGame()
     vi.mocked(api.guess).mockRejectedValue(new ApiError('응답이 너무 늦습니다. 다시 시도해 주세요.', 0))
     await user.click(screen.getByRole('button', { name: '추리 제출' }))
     await user.type(screen.getByRole('textbox', { name: '추리' }), '긴 추리')
     await user.click(screen.getByRole('button', { name: '추리 송신' }))
-    const dialog = await screen.findByRole('dialog', { name: '추리 제출' })
+    const dialog = await screen.findByRole('region', { name: '추리 작성' })
     await vi.waitFor(() => expect(dialog.textContent).toContain('응답이 너무 늦습니다.'))
     expect((within(dialog).getByRole('textbox', { name: '추리' }) as HTMLTextAreaElement).value).toBe('긴 추리')
   })
 
-  it('보내면 창이 바로 닫히고, 판정을 기다리는 추리가 수신 기록에 보인다. 그동안 추리·질문은 막힌다', async () => {
+  it('보내면 작성 모드가 바로 닫히고, 판정을 기다리는 추리가 수신 기록에 보인다. 그동안 추리·질문은 막힌다', async () => {
     const user = userEvent.setup()
     await openGame()
     vi.mocked(api.guess).mockImplementation(never)
     await user.click(screen.getByRole('button', { name: '추리 제출' }))
     await user.type(screen.getByRole('textbox', { name: '추리' }), '기다리는 추리')
     await user.click(screen.getByRole('button', { name: '추리 송신' }))
-    expect(screen.queryByRole('dialog', { name: '추리 제출' })).toBeNull()
+    expect(screen.queryByRole('region', { name: '추리 작성' })).toBeNull()
     expect(document.querySelector('.entry-guess')?.textContent).toContain('기다리는 추리')
     expect((screen.getByRole('button', { name: '추리 제출' }) as HTMLButtonElement).disabled).toBe(true)
     await user.type(screen.getByRole('textbox', { name: '질문' }), 'q{Enter}')
@@ -548,12 +553,46 @@ describe('추리 창', () => {
     expect(api.guess).toHaveBeenCalledTimes(1)
   })
 
-  it('추리 창은 최대한 상세하게 쓰라고 안내한다', async () => {
+  it('추리 작성 모드는 이상한 점마다 이유를 쓰라고 안내한다', async () => {
     const user = userEvent.setup()
     await openGame()
     await user.click(screen.getByRole('button', { name: '추리 제출' }))
-    const dialog = screen.getByRole('dialog', { name: '추리 제출' })
-    expect(dialog.textContent).toContain('알아낸 사실을 빠짐없이 기록하라. 사소한 단서라도 놓치지 마라. 모든 사실이 판정의 근거가 된다.')
+    const region = screen.getByRole('region', { name: '추리 작성' })
+    expect(within(region).getByRole('note').textContent).toBe(
+      '문제 속 이상한 점마다 그 이유를 모두 작성해야 합니다. 알고 있어도 쓰지 않은 내용은 밝히지 않은 것으로 봅니다.',
+    )
+    expect(region.textContent).not.toContain('알아낸 사실을 빠짐없이')
+  })
+
+  it('추리 칸은 안내문과 비용 문구를 설명으로 가리킨다', async () => {
+    const user = userEvent.setup()
+    await openGame()
+    await user.click(screen.getByRole('button', { name: '추리 제출' }))
+    const box = screen.getByRole('textbox', { name: '추리' })
+    const ids = (box.getAttribute('aria-describedby') ?? '').split(' ')
+    const texts = ids.map((id) => document.getElementById(id)?.textContent)
+    expect(texts).toContain('문제 속 이상한 점마다 그 이유를 모두 작성해야 합니다. 알고 있어도 쓰지 않은 내용은 밝히지 않은 것으로 봅니다.')
+    expect(texts).toContain('추리가 틀리면 사용 3을 씁니다.')
+  })
+
+  it('추리 칸에서 Enter는 줄바꿈이고 보내지 않는다', async () => {
+    const user = userEvent.setup()
+    await openGame()
+    await user.click(screen.getByRole('button', { name: '추리 제출' }))
+    const box = screen.getByRole('textbox', { name: '추리' }) as HTMLTextAreaElement
+    await user.type(box, '첫 줄{Enter}둘째 줄')
+    expect(box.value).toBe('첫 줄\n둘째 줄')
+    expect(api.guess).not.toHaveBeenCalled()
+    expect(api.ask).not.toHaveBeenCalled()
+  })
+
+  it('돌아가기를 누르면 질문 입력으로 돌아가고 초점이 질문 칸에 간다', async () => {
+    const user = userEvent.setup()
+    await openGame()
+    await user.click(screen.getByRole('button', { name: '추리 제출' }))
+    await user.click(screen.getByRole('button', { name: '돌아가기' }))
+    expect(screen.queryByRole('region', { name: '추리 작성' })).toBeNull()
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '질문' })))
   })
 
   it('질문 입력창은 명확하게 물으라고 안내한다', async () => {
@@ -568,39 +607,27 @@ describe('추리 창', () => {
     expect(button.closest('.composer-foot')).not.toBeNull()
   })
 
-  it('창을 닫았다 다시 열어도 쓰던 추리가 남아 있고, 보내고 나서야 비운다', async () => {
+  it('돌아갔다 다시 열어도 쓰던 추리가 남아 있고, 보내고 나서야 비운다', async () => {
     const user = userEvent.setup()
     await openGame()
     await user.click(screen.getByRole('button', { name: '추리 제출' }))
     await user.type(screen.getByRole('textbox', { name: '추리' }), '길게 쓴 추리')
-    await user.click(screen.getByRole('button', { name: '취소' }))
+    await user.click(screen.getByRole('button', { name: '돌아가기' }))
     await user.click(screen.getByRole('button', { name: '추리 제출' }))
     expect((screen.getByRole('textbox', { name: '추리' }) as HTMLTextAreaElement).value).toBe('길게 쓴 추리')
     vi.mocked(api.guess).mockResolvedValue({ ...game, used: 3, guesses: [{ seq: 1, text: '길게 쓴 추리', correct: false, closeness: 'FAR' }] })
     await user.click(screen.getByRole('button', { name: '추리 송신' }))
-    await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: '추리 제출' })).toBeNull())
+    await vi.waitFor(() => expect(screen.queryByRole('region', { name: '추리 작성' })).toBeNull())
     await user.click(screen.getByRole('button', { name: '추리 제출' }))
     expect((screen.getByRole('textbox', { name: '추리' }) as HTMLTextAreaElement).value).toBe('')
   })
 
-  it('글을 쓰는 중에는 바깥을 눌러도 닫지 않는다(빈 창은 닫는다)', async () => {
-    const user = userEvent.setup()
-    await openGame()
-    await user.click(screen.getByRole('button', { name: '추리 제출' }))
-    await user.type(screen.getByRole('textbox', { name: '추리' }), '쓰는 중')
-    fireEvent.mouseDown(document.querySelector('.confirm-backdrop')!)
-    expect(screen.getByRole('dialog', { name: '추리 제출' })).toBeTruthy()
-    await user.clear(screen.getByRole('textbox', { name: '추리' }))
-    fireEvent.mouseDown(document.querySelector('.confirm-backdrop')!)
-    expect(screen.queryByRole('dialog', { name: '추리 제출' })).toBeNull()
-  })
-
-  it('한글 조합 중의 Esc로는 닫지 않는다', async () => {
+  it('한글 조합 중의 Esc로는 돌아가지 않는다', async () => {
     const user = userEvent.setup()
     await openGame()
     await user.click(screen.getByRole('button', { name: '추리 제출' }))
     fireEvent.keyDown(document, { key: 'Escape', isComposing: true })
-    expect(screen.getByRole('dialog', { name: '추리 제출' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: '추리 작성' })).toBeTruthy()
   })
 
   it('송신이 실패하면 오류를 알리고 초점을 추리 칸으로 돌려준다', async () => {
@@ -615,15 +642,41 @@ describe('추리 창', () => {
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '추리' }))
   })
 
-  it('취소와 Esc로 닫는다', async () => {
+  it('계시창이나 포기 확인창을 Esc로 닫아도 추리 작성은 그대로다', async () => {
+    const user = userEvent.setup()
+    await openGame({ used: 12, nextHintAt: 20, hints: [{ no: 1, seq: 1, text: '첫 계시', image: null }] })
+    await user.click(screen.getByRole('button', { name: '추리 제출' }))
+    await user.click(screen.getByRole('button', { name: '계시 1' }))
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: '계시 1' })).toBeNull()
+    expect(screen.getByRole('region', { name: '추리 작성' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: '포기하고 진상 보기' }))
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(screen.getByRole('region', { name: '추리 작성' })).toBeTruthy()
+  })
+
+  it('계시를 요청하는 동안에는 추리 송신이 막히고, 글은 계속 쓸 수 있다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.hint).mockImplementation(never)
+    await openGame()
+    await user.click(screen.getByRole('button', { name: '추리 제출' }))
+    await user.type(screen.getByRole('textbox', { name: '추리' }), '쓰는 중')
+    await user.click(screen.getByRole('button', { name: /계시 1 요청/ }))
+    expect((screen.getByRole('button', { name: '추리 송신' }) as HTMLButtonElement).disabled).toBe(true)
+    await user.type(screen.getByRole('textbox', { name: '추리' }), ' 더')
+    expect((screen.getByRole('textbox', { name: '추리' }) as HTMLTextAreaElement).value).toBe('쓰는 중 더')
+  })
+
+  it('돌아가기와 Esc로 돌아간다', async () => {
     const user = userEvent.setup()
     await openGame()
     await user.click(screen.getByRole('button', { name: '추리 제출' }))
-    await user.click(screen.getByRole('button', { name: '취소' }))
-    expect(screen.queryByRole('dialog', { name: '추리 제출' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: '돌아가기' }))
+    expect(screen.queryByRole('region', { name: '추리 작성' })).toBeNull()
     await user.click(screen.getByRole('button', { name: '추리 제출' }))
     await user.keyboard('{Escape}')
-    expect(screen.queryByRole('dialog', { name: '추리 제출' })).toBeNull()
+    expect(screen.queryByRole('region', { name: '추리 작성' })).toBeNull()
   })
 })
 
@@ -688,7 +741,7 @@ describe('게임이 끝나면 결과 페이지로', () => {
 
   /** 가짜 시계에서 추리를 보낸다(응답 처리까지 기다린다). */
   async function sendGuess() {
-    if (!screen.queryByRole('dialog', { name: '추리 제출' })) fireEvent.click(screen.getByRole('button', { name: '추리 제출' }))
+    if (!screen.queryByRole('region', { name: '추리 작성' })) fireEvent.click(screen.getByRole('button', { name: '추리 제출' }))
     const box = screen.getByRole('textbox', { name: '추리' })
     fireEvent.change(box, { target: { value: 't' } })
     await act(async () => {
@@ -953,5 +1006,200 @@ describe('소리', () => {
     await vi.waitFor(() => expect(sound.playEnd).toHaveBeenCalledWith('SOLVED'))
     expect(sound.playGuess).not.toHaveBeenCalled()
     expect(sound.playAnswer).not.toHaveBeenCalled()
+  })
+})
+
+describe('질문 표시', () => {
+  const q = (seq: number, pinned: boolean, text = `질문${seq}`) => ({ no: seq, seq, text, answer: 'YES' as const, pinned })
+
+  it('질문마다 표시 버튼이 있고, 누르면 바로 켜지고 서버에 보낸다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockResolvedValue(undefined)
+    await openGame({ questions: [q(1, false)] })
+    const button = screen.getByRole('button', { name: 'Q1 표시' })
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+    await user.click(button)
+    expect(screen.getByRole('button', { name: 'Q1 표시' }).getAttribute('aria-pressed')).toBe('true')
+    expect(api.pin).toHaveBeenCalledWith('g1', 1, true)
+  })
+
+  it('표시한 질문을 다시 누르면 끈다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockResolvedValue(undefined)
+    await openGame({ questions: [q(1, true)] })
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    expect(api.pin).toHaveBeenCalledWith('g1', 1, false)
+    expect(screen.getByRole('button', { name: 'Q1 표시' }).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('반려된 질문에도 표시 버튼이 있다', async () => {
+    await openGame({ questions: [{ no: null, seq: 1, text: '반려', answer: 'INVALID_FORM' }] })
+    expect(screen.getByRole('button', { name: '반려 질문 표시' })).toBeTruthy()
+  })
+
+  it('표시 요청이 실패하면 되돌리고 오류를 보여 준다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockRejectedValue(new ApiError('표시를 바꾸지 못했습니다', 500))
+    await openGame({ questions: [q(1, false)] })
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    expect(await screen.findByText('표시를 바꾸지 못했습니다')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Q1 표시' }).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('질문 판정 중에도 표시할 수 있다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockResolvedValue(undefined)
+    vi.mocked(api.ask).mockImplementation(never)
+    await openGame({ questions: [q(1, false)] })
+    await user.type(screen.getByRole('textbox', { name: '질문' }), '다음{Enter}')
+    const button = screen.getByRole('button', { name: 'Q1 표시' }) as HTMLButtonElement
+    expect(button.disabled).toBe(false)
+    await user.click(button)
+    expect(api.pin).toHaveBeenCalledWith('g1', 1, true)
+  })
+
+  it('판정 중에 단 표시는 판정 응답이 와도 남는다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockResolvedValue(undefined)
+    let answer: (g: GameView) => void = () => {}
+    vi.mocked(api.ask).mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    await openGame({ questions: [q(1, false)] })
+    await user.type(screen.getByRole('textbox', { name: '질문' }), '다음{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    // 판정 응답은 표시를 누르기 전에 읽은 판이라 Q1이 꺼진 채로 온다.
+    await act(async () => answer({ ...game, used: 2, questions: [q(1, false), q(2, false, '다음')] }))
+    expect(screen.getByRole('button', { name: 'Q1 표시' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Q2 표시' }).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('같은 질문의 표시 요청이 끝나기 전에는 그 ★를 다시 누를 수 없다(다른 ★는 된다)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockImplementation(never)
+    await openGame({ questions: [q(1, false), q(2, false)] })
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    expect((screen.getByRole('button', { name: 'Q1 표시' }) as HTMLButtonElement).disabled).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    expect(api.pin).toHaveBeenCalledTimes(1)
+    await user.click(screen.getByRole('button', { name: 'Q2 표시' }))
+    expect(api.pin).toHaveBeenCalledWith('g1', 2, true)
+  })
+
+  it('판정 응답은 이 화면에서 건드리지 않은 질문의 표시를 서버 값으로 바꾼다(다른 탭의 표시)', async () => {
+    const user = userEvent.setup()
+    let answer: (g: GameView) => void = () => {}
+    vi.mocked(api.ask).mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    await openGame({ questions: [q(1, false)] })
+    await user.type(screen.getByRole('textbox', { name: '질문' }), '다음{Enter}')
+    await act(async () => answer({ ...game, used: 2, questions: [q(1, true), q(2, false, '다음')] }))
+    expect(screen.getByRole('button', { name: 'Q1 표시' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('판정 요청 전에 저장을 마친 표시는 판정 응답의 서버 값을 따른다(그사이 다른 탭에서 바꿨을 수 있다)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockResolvedValue(undefined)
+    let answer: (g: GameView) => void = () => {}
+    vi.mocked(api.ask).mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    await openGame({ questions: [q(1, false)] })
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    await vi.waitFor(() => expect((screen.getByRole('button', { name: 'Q1 표시' }) as HTMLButtonElement).disabled).toBe(false))
+    await user.type(screen.getByRole('textbox', { name: '질문' }), '다음{Enter}')
+    await act(async () => answer({ ...game, used: 2, questions: [q(1, false), q(2, false, '다음')] }))
+    expect(screen.getByRole('button', { name: 'Q1 표시' }).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('표시 저장을 다시 시도해 성공하면 앞의 오류를 지운다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockRejectedValueOnce(new ApiError('표시를 바꾸지 못했습니다', 500)).mockResolvedValue(undefined)
+    await openGame({ questions: [q(1, false)] })
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    expect(await screen.findByText('표시를 바꾸지 못했습니다')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    await vi.waitFor(() => expect(screen.queryByText('표시를 바꾸지 못했습니다')).toBeNull())
+    expect(screen.getByRole('button', { name: 'Q1 표시' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('저장 중인 표시는 판정 응답이 두 번 와도 남는다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockImplementation(never)
+    const answers: ((g: GameView) => void)[] = []
+    vi.mocked(api.ask).mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    await openGame({ questions: [q(1, false)] })
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    await user.type(screen.getByRole('textbox', { name: '질문' }), '둘{Enter}')
+    await act(async () => answers[0]({ ...game, used: 2, questions: [q(1, false), q(2, false, '둘')] }))
+    await user.type(screen.getByRole('textbox', { name: '질문' }), '셋{Enter}')
+    await act(async () => answers[1]({ ...game, used: 3, questions: [q(1, false), q(2, false, '둘'), q(3, false, '셋')] }))
+    expect(screen.getByRole('button', { name: 'Q1 표시' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('409 뒤 다시 불러온 판에도 그사이 바꾼 표시가 남는다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockResolvedValue(undefined)
+    vi.mocked(api.ask).mockRejectedValue(new ApiError('다른 창에서 판이 바뀌었습니다', 409))
+    await openGame({ questions: [q(1, false)] })
+    let reloaded: (g: GameView) => void = () => {}
+    vi.mocked(api.game).mockImplementation(() => new Promise((resolve) => (reloaded = resolve)))
+    await user.type(screen.getByRole('textbox', { name: '질문' }), '둘{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    await vi.waitFor(() => expect((screen.getByRole('button', { name: 'Q1 표시' }) as HTMLButtonElement).disabled).toBe(false))
+    await act(async () => reloaded({ ...game, questions: [q(1, false)] }))
+    expect(screen.getByRole('button', { name: 'Q1 표시' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('다른 질문의 표시 저장이 성공해도 실패한 질문의 오류는 남는다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockImplementation((_id, seq) =>
+      seq === 1 ? Promise.reject(new ApiError('표시를 바꾸지 못했습니다', 500)) : Promise.resolve(undefined),
+    )
+    await openGame({ questions: [q(1, false), q(2, false)] })
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    expect(await screen.findByText('표시를 바꾸지 못했습니다')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Q2 표시' }))
+    await vi.waitFor(() => expect(api.pin).toHaveBeenCalledWith('g1', 2, true))
+    expect(screen.getByText('표시를 바꾸지 못했습니다')).toBeTruthy()
+  })
+
+  it('표시 저장이 네트워크 오류로 실패하면 한국어로 안내한다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockRejectedValue(new TypeError('Failed to fetch'))
+    await openGame({ questions: [q(1, false)] })
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    expect(await screen.findByText('표시를 저장하지 못했습니다. 다시 시도해 주세요.')).toBeTruthy()
+    expect(screen.queryByText('Failed to fetch')).toBeNull()
+  })
+
+  it('★ 표시만을 켜면 표시한 질문만 보이고 추리는 숨긴다', async () => {
+    const user = userEvent.setup()
+    await openGame({
+      questions: [q(1, true, '표시한 질문'), q(2, false, '그냥 질문')],
+      guesses: [{ seq: 3, text: '내 추리', correct: false, closeness: 'FAR' }],
+    })
+    const all = screen.getByRole('button', { name: '전체' })
+    const pinnedOnly = screen.getByRole('button', { name: '★ 표시만' })
+    expect(all.getAttribute('aria-pressed')).toBe('true')
+    await user.click(pinnedOnly)
+    expect(pinnedOnly.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByText('표시한 질문')).toBeTruthy()
+    expect(screen.queryByText('그냥 질문')).toBeNull()
+    expect(document.querySelector('.entry-guess')).toBeNull()
+    await user.click(all)
+    expect(screen.getByText('그냥 질문')).toBeTruthy()
+    expect(document.querySelector('.entry-guess')).not.toBeNull()
+  })
+
+  it('표시한 질문이 없으면 표시만 보기에서 안내한다', async () => {
+    const user = userEvent.setup()
+    await openGame({ questions: [q(1, false)] })
+    await user.click(screen.getByRole('button', { name: '★ 표시만' }))
+    expect(screen.getByText('표시한 질문이 없습니다. 질문 옆 ☆를 눌러 표시하세요.')).toBeTruthy()
+  })
+
+  it('표시만 보기에서도 판정 중인 질문은 보인다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.ask).mockImplementation(never)
+    await openGame({ questions: [q(1, true)] })
+    await user.click(screen.getByRole('button', { name: '★ 표시만' }))
+    await user.type(screen.getByRole('textbox', { name: '질문' }), '방금 보낸 질문{Enter}')
+    expect(screen.getByText('방금 보낸 질문')).toBeTruthy()
   })
 })

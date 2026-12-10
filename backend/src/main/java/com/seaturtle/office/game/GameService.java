@@ -217,6 +217,16 @@ public class GameService {
 		return game;
 	}
 
+	/**
+	 * 질문 하나의 표시(★)를 바꾼다. 없는 판·다른 기기·숨긴 판, 그 판에 없는 질문은 GameNotFoundException,
+	 * 끝난 판은 GameEndedException. 판정 중이어도 막지 않는다(판의 version을 올리지 않는다).
+	 */
+	public void pin(String clientId, String id, int seq, boolean pinned) {
+		if (!store.pin(clientId, id, seq, pinned)) {
+			throw new GameNotFoundException("질문");
+		}
+	}
+
 	/** 초기화: 판을 숨기고 기기에서는 새로 시작하게 한다. 판과 기록, 이벤트는 DB에 남는다. */
 	public void reset(String clientId, String id) {
 		Game game = get(clientId, id);

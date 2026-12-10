@@ -63,6 +63,9 @@ class GameEntryEntity {
 	@Column(name = "keyword_total")
 	Integer keywordTotal;
 
+	/** 플레이어가 질문에 단 표시(★). 질문 줄에만 쓴다. */
+	boolean pinned;
+
 	/** 질문의 명제(화면에 보인다). 반려·예전 기록은 null. */
 	String proposition;
 

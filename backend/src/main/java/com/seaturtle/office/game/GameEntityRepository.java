@@ -39,4 +39,9 @@ interface GameEntityRepository extends JpaRepository<GameEntity, UUID> {
 	@Modifying(clearAutomatically = true, flushAutomatically = true)
 	@Query("update GameEntity g set g.hiddenAt = :now where g.id = :id and g.clientId = :clientId and g.hiddenAt is null")
 	int hideOwned(UUID id, UUID clientId, OffsetDateTime now);
+
+	/** 질문 한 줄의 표시를 바꾼다. 판(games)의 version은 건드리지 않는다. 바뀐 줄 수를 돌려준다. */
+	@Modifying(clearAutomatically = true, flushAutomatically = true)
+	@Query("update GameEntryEntity e set e.pinned = :pinned where e.game.id = :gameId and e.seq = :seq and e.kind = :kind")
+	int pinQuestion(UUID gameId, int seq, GameEntryEntity.Kind kind, boolean pinned);
 }

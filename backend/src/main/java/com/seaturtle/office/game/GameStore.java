@@ -116,6 +116,29 @@ public class GameStore {
 		entity.updatedAt = OffsetDateTime.now();
 	}
 
+	/**
+	 * 질문 하나의 표시를 바꾼다. 판의 version을 올리지 않고 그 줄만 바꿔, 판정 중인 질문·추리의 저장과 부딪히지 않는다.
+	 * 판 행을 잠근 채 같은 트랜잭션에서 상태를 확인하므로, 그사이 다른 탭이 판을 끝내거나 숨겨도 표시가 바뀌지 않는다.
+	 * 없는 판·다른 기기·숨긴 판·시나리오가 사라진 판은 GameNotFoundException("게임"), 끝난 판은 GameEndedException.
+	 * 그 판에 그 seq의 질문이 없으면 false.
+	 */
+	@Transactional
+	public boolean pin(String clientId, String gameId, int seq, boolean pinned) {
+		Optional<UUID> client = uuid(clientId);
+		Optional<UUID> id = uuid(gameId);
+		if (client.isEmpty() || id.isEmpty()) {
+			throw new GameNotFoundException("게임");
+		}
+		GameEntity entity = repo.findLockedByIdAndClientIdAndHiddenAtIsNull(id.get(), client.get())
+				.filter(e -> content.scenario(e.scenarioSlug).isPresent())
+				.orElseThrow(() -> new GameNotFoundException("게임"));
+		if (entity.status != GameStatus.PLAYING) {
+			throw new GameEndedException();
+		}
+		return repo.pinQuestion(id.get(), seq, Kind.QUESTION, pinned) == 1;
+	}
+
+	/** save()는 새 줄(seq가 DB보다 큰 것)만 넣으므로, 이미 있는 질문의 표시(pinned)를 덮어쓰지 않는다. */
 	private static List<GameEntryEntity> entries(Game game) {
 		List<GameEntryEntity> result = new ArrayList<>();
 		for (var q : game.questions()) {
@@ -159,7 +182,7 @@ public class GameStore {
 			for (GameEntryEntity e : entity.entries) {
 				switch (e.kind) {
 					case QUESTION -> questions.add(
-							new Game.QuestionRecord(e.no, e.seq, e.text, e.answer, e.proposition, e.reason));
+							new Game.QuestionRecord(e.no, e.seq, e.text, e.answer, e.proposition, e.reason, e.pinned));
 					case GUESS -> guesses.add(new Game.GuessRecord(e.seq, e.text, e.correct, e.closeness,
 							e.matched == null ? null : List.of(e.matched), e.keywordTotal, e.reason));
 					case HINT -> hints.add(new Game.HintRecord(e.no, e.seq, e.text));

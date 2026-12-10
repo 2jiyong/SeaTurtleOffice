@@ -1140,6 +1140,61 @@ h3 {
   color: var(--radio-text);
 }
 
+/* 질문 표시(★): 번호 칸 아래에 둔다(번호와 같은 칸, 겹치지 않게 아래로 민다) */
+.entry .pin {
+  grid-area: no;
+  align-self: start;
+  justify-self: start;
+  margin-top: 1.35rem;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  color: var(--radio-muted, var(--ink-muted));
+  cursor: pointer;
+}
+
+span.pin {
+  cursor: default;
+}
+
+.entry .pin.on {
+  color: var(--hazard);
+}
+
+button.pin:hover,
+button.pin:focus-visible {
+  color: var(--hazard);
+}
+
+/* 수신 기록 보기 전환: 전체 / ★ 표시만 */
+.log-filter {
+  display: inline-flex;
+  margin-left: auto;
+  border: 1px solid var(--radio-line, var(--paper-rule));
+}
+
+.log-filter button {
+  padding: 3px 10px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.72rem;
+  color: var(--radio-muted, var(--ink-muted));
+  cursor: pointer;
+}
+
+.log-filter button + button {
+  border-left: 1px solid var(--radio-line, var(--paper-rule));
+}
+
+.log-filter button[aria-pressed='true'] {
+  background: var(--radio-line, var(--paper-rule));
+  color: var(--hazard);
+}
+
 .transcript.radio .stamp-note {
   color: var(--radio-muted);
 }
@@ -2856,59 +2911,142 @@ h3 {
   outline-offset: 2px;
 }
 
-/* 추리 창: 확인창 틀에 넓은 입력 칸 */
-.confirm.guess-dialog {
-  width: min(620px, 100%);
-  /* 휴대폰 키보드가 올라와도 송신 버튼까지 스크롤로 닿게 */
-  max-height: calc(100dvh - 32px);
+/* ── 추리 작성 모드: 송신 단말 자리에 들어간다. 질문 입력과 헷갈리지 않게 경고색 테두리와 머리 띠 ── */
+.radio-unit .composer.guess-composer {
+  border-color: var(--hazard);
+  box-shadow: inset 0 0 40px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(214 169 53 / 0.25);
+}
+
+/* 작성 모드에서도 수신 기록이 읽을 만큼 남게 한다. 자리가 모자라면 작성 칸 쪽이 줄고 그 안에서 스크롤한다. */
+.radio-unit:has(.guess-composer) .transcript.radio {
+  min-height: min(17rem, 55%);
+}
+
+.radio-unit .composer.guess-composer {
+  flex: 0 1 auto;
+  min-height: 0;
   overflow-y: auto;
 }
 
-.guess-dialog textarea {
+.guess-composer .terminal-head {
+  margin: -12px -12px 10px;
+  padding: 5px 12px;
+  background: var(--hazard);
+  color: var(--hazard-ink);
+  font-weight: 700;
+}
+
+.guess-composer .guess-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.guess-composer .guess-notice {
+  position: relative;
+  z-index: 1;
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border: 1px solid rgb(214 169 53 / 0.55);
+  border-left-width: 4px;
+  background: rgb(214 169 53 / 0.08);
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: #e6e9e0;
+}
+
+.guess-composer textarea {
   position: relative;
   z-index: 1;
   display: block;
   width: 100%;
   box-sizing: border-box;
-  min-height: 9.5em;
+  min-height: 5.5em;
+  max-height: 30vh;
   resize: vertical;
   padding: 10px 12px;
   font: 0.95rem/1.7 var(--sans);
-  color: #9fe0b4;
-  caret-color: #9fe0b4;
-  background: #0f1a14;
-  border: 1px solid #2c3d33;
+  color: #f0e2b6;
+  caret-color: var(--hazard);
+  background: #15130c;
+  border: 1px solid #4a3f1d;
   border-radius: 2px;
   box-shadow: inset 0 0 14px rgb(0 0 0 / 0.8);
 }
 
-.guess-dialog textarea::placeholder {
-  color: #4f7a5d;
+.guess-composer textarea::placeholder {
+  color: #7d6f45;
 }
 
-.guess-dialog textarea:focus {
-  outline: 2px solid #5fd38a;
+.guess-composer textarea:focus {
+  outline: 2px solid var(--hazard);
   outline-offset: -1px;
 }
 
-.confirm .guess-guide {
-  margin: 0 0 10px;
-  font-size: 0.85rem;
-  color: #c9cec6;
-}
-
-.confirm .guess-note {
+.guess-composer .guess-note {
+  position: relative;
+  z-index: 1;
   display: flex;
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  margin: 6px 0 12px;
+  margin: 6px 0 10px;
   font-size: 0.78rem;
   font-variant-numeric: tabular-nums;
+  color: #7d8682;
 }
 
-.confirm .guess-note span:last-child {
+.guess-composer .guess-note span:last-child {
   color: var(--hazard);
+}
+
+.guess-composer .guess-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.guess-composer .guess-actions button {
+  padding: 7px 16px;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.guess-composer .guess-back {
+  color: #c9cec6;
+  background: none;
+  border: 1px solid #384045;
+}
+
+.guess-composer .guess-send {
+  font-weight: 700;
+  color: var(--hazard-ink);
+  background: var(--hazard);
+  border: 1px solid var(--hazard);
+}
+
+.guess-composer .guess-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.guess-composer .guess-actions button:focus-visible {
+  outline: 2px solid #e6e9e0;
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .guess-composer textarea {
+    min-height: 4.5em;
+    max-height: 25vh;
+  }
 }
 
 .confirm-actions button:disabled {

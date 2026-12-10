@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,6 +24,7 @@ import com.seaturtle.office.content.ScenarioImages;
 import com.seaturtle.office.game.GameDtos.GameView;
 import com.seaturtle.office.game.GameDtos.GuessRequest;
 import com.seaturtle.office.game.GameDtos.MyGame;
+import com.seaturtle.office.game.GameDtos.PinRequest;
 import com.seaturtle.office.game.GameDtos.QuestionRequest;
 import com.seaturtle.office.game.GameDtos.ScenarioSummary;
 import com.seaturtle.office.game.GameDtos.StartRequest;
@@ -121,6 +123,14 @@ public class GameController {
 	@PostMapping("/games/{id}/give-up")
 	public GameView giveUp(@RequestAttribute(ClientIdFilter.ATTRIBUTE) String clientId, @PathVariable String id) {
 		return GameView.of(games.giveUp(clientId, id), images);
+	}
+
+	/** 질문 표시(★)를 켜거나 끈다. 같은 값을 다시 보내도 결과가 같다. 끝난 판은 409. */
+	@PutMapping("/games/{id}/questions/{seq}/pin")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void pin(@RequestAttribute(ClientIdFilter.ATTRIBUTE) String clientId, @PathVariable String id,
+			@PathVariable int seq, @Valid @RequestBody PinRequest request) {
+		games.pin(clientId, id, seq, request.pinned());
 	}
 
 	/** 초기화: 이 판과 기록을 지운다. 다시 하려면 POST /games. */

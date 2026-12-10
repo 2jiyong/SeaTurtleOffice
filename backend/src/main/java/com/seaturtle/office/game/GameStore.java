@@ -116,6 +116,16 @@ public class GameStore {
 		entity.updatedAt = OffsetDateTime.now();
 	}
 
+	/**
+	 * 질문 하나의 표시를 바꾼다. 판의 version을 올리지 않고 그 줄만 바꿔, 판정 중인 질문·추리의 저장과 부딪히지 않는다.
+	 * 그 판에 그 seq의 질문이 없으면 false. 판이 이 기기의 것인지, 진행 중인지는 부르는 쪽(GameService)이 확인한다.
+	 */
+	@Transactional
+	public boolean pin(String gameId, int seq, boolean pinned) {
+		return repo.pinQuestion(UUID.fromString(gameId), seq, Kind.QUESTION, pinned) == 1;
+	}
+
+	/** save()는 새 줄(seq가 DB보다 큰 것)만 넣으므로, 이미 있는 질문의 표시(pinned)를 덮어쓰지 않는다. */
 	private static List<GameEntryEntity> entries(Game game) {
 		List<GameEntryEntity> result = new ArrayList<>();
 		for (var q : game.questions()) {
@@ -159,7 +169,7 @@ public class GameStore {
 			for (GameEntryEntity e : entity.entries) {
 				switch (e.kind) {
 					case QUESTION -> questions.add(
-							new Game.QuestionRecord(e.no, e.seq, e.text, e.answer, e.proposition, e.reason));
+							new Game.QuestionRecord(e.no, e.seq, e.text, e.answer, e.proposition, e.reason, e.pinned));
 					case GUESS -> guesses.add(new Game.GuessRecord(e.seq, e.text, e.correct, e.closeness,
 							e.matched == null ? null : List.of(e.matched), e.keywordTotal, e.reason));
 					case HINT -> hints.add(new Game.HintRecord(e.no, e.seq, e.text));

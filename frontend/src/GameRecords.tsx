@@ -80,6 +80,7 @@ export function ReceiveLog({
   onTogglePin,
   pinning,
   onReport,
+  reportSending,
   children,
 }: {
   game: GameView
@@ -96,6 +97,8 @@ export function ReceiveLog({
   pinning?: Set<number>
   /** 질문의 답 신고(결과 페이지). 실패하면 거절되는 Promise */
   onReport?: (seq: number, memo: string) => Promise<void>
+  /** 신고를 보내는 중인 질문(seq). 응답 전까지 그 질문은 다시 열 수 없다 */
+  reportSending?: ReadonlySet<number>
   children?: ReactNode
 }) {
   // 보기 전환(전체 / ★ 표시만). 저장하지 않는다.
@@ -187,6 +190,10 @@ export function ReceiveLog({
                           }}
                           onCancel={() => setReporting(null)}
                         />
+                      ) : reportSending?.has(e.item.seq) ? (
+                        <button type="button" className="report-open" disabled>
+                          보내는 중
+                        </button>
                       ) : (
                         <button type="button" className="report-open" onClick={() => setReporting(e.item.seq)}>
                           신고

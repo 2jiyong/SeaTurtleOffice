@@ -139,6 +139,9 @@ class GameFlowTests {
 	@Autowired
 	ScenarioImages images;
 
+	@Autowired
+	org.springframework.jdbc.core.JdbcTemplate jdbc;
+
 	/** 테스트마다 다른 기기 */
 	final String client = UUID.randomUUID().toString();
 
@@ -885,6 +888,15 @@ class GameFlowTests {
 		games.giveUp(client, game.id());
 		mvc.perform(report(game, guessSeq, "{}")).andExpect(status(404));
 		mvc.perform(report(game, 99, "{}")).andExpect(status(404));
+	}
+
+	@Test
+	void reportedQuestionsHaveAPartialIndex() {
+		// 신고 보기 도구가 전체 질문 기록을 훑지 않도록 신고된 줄만 담은 인덱스가 있다.
+		String def = jdbc.queryForObject(
+				"select indexdef from pg_indexes where tablename = 'game_entries' and indexname = 'game_entries_reported_idx'",
+				String.class);
+		assertThat(def).contains("reported_at DESC").contains("id DESC").contains("WHERE (reported_at IS NOT NULL)");
 	}
 
 	@Test

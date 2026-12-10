@@ -371,6 +371,24 @@ describe('답 신고', () => {
     expect((screen.getByRole('textbox', { name: '신고 메모' }) as HTMLTextAreaElement).value).toBe('둘째 메모')
   })
 
+  it('보내는 중인 질문은 다른 칸을 열거나 탭을 옮겨도 응답 전까지 다시 보낼 수 없다', async () => {
+    let finish: () => void = () => {}
+    vi.mocked(api.report).mockImplementationOnce(() => new Promise<void>((r) => (finish = r)))
+    await openRecords()
+    const [first, second] = screen.getAllByRole('button', { name: '신고' })
+    await userEvent.click(first)
+    await userEvent.click(screen.getByRole('button', { name: '신고 보내기' }))
+    await userEvent.click(second)
+    const busy = screen.getByRole('button', { name: '보내는 중' }) as HTMLButtonElement
+    expect(busy.disabled).toBe(true)
+    await userEvent.click(screen.getByRole('tab', { name: '진상' }))
+    await userEvent.click(screen.getByRole('tab', { name: '기록' }))
+    expect((screen.getByRole('button', { name: '보내는 중' }) as HTMLButtonElement).disabled).toBe(true)
+    finish()
+    await screen.findByText('신고됨')
+    expect(api.report).toHaveBeenCalledTimes(1)
+  })
+
   it('네트워크 오류는 한국어로 다시 시도하라고 알린다', async () => {
     vi.mocked(api.report).mockRejectedValue(new TypeError('Failed to fetch'))
     await openRecords()

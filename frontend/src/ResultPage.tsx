@@ -30,6 +30,8 @@ export default function ResultPage({
   onRestarted: (gameId: string) => void
 }) {
   const [game, setGame] = useState<GameView | null>(null)
+  // 신고를 보내는 중인 질문(seq). 칸을 닫거나 탭을 옮겨도 응답 전까지 같은 질문은 다시 보낼 수 없다.
+  const [reportSending, setReportSending] = useState<ReadonlySet<number>>(() => new Set())
   const [loadError, setLoadError] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('truth')
   const [openHint, setOpenHint] = useState<number | null>(null)
@@ -258,9 +260,19 @@ export default function ResultPage({
                 }}
                 viewAllHints
                 showReasons
+                reportSending={reportSending}
                 onReport={async (seq, memo) => {
-                  await api.report(game.id, seq, memo)
-                  setGame((g) => g && { ...g, questions: g.questions.map((q) => (q.seq === seq ? { ...q, reported: true } : q)) })
+                  setReportSending((s) => new Set(s).add(seq))
+                  try {
+                    await api.report(game.id, seq, memo)
+                    setGame((g) => g && { ...g, questions: g.questions.map((q) => (q.seq === seq ? { ...q, reported: true } : q)) })
+                  } finally {
+                    setReportSending((s) => {
+                      const next = new Set(s)
+                      next.delete(seq)
+                      return next
+                    })
+                  }
                 }}
               />
             </div>

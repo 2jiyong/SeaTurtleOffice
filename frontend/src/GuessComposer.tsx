@@ -4,8 +4,7 @@ import { useEffect, useRef, type FormEvent } from 'react'
 export const GUESS_LIMIT = 1000
 
 /** 추리 안내문. 응시자의 대사가 아니라 안내 말투로 둔다. */
-export const GUESS_NOTICE =
-  '문제 속 이상한 점마다 그 이유를 모두 작성해야 합니다. 알고 있어도 쓰지 않은 내용은 밝히지 않은 것으로 봅니다.'
+export const GUESS_NOTICE = '문제에 나온 상황이 왜 일어났는지 빠짐없이 설명해야 합니다.'
 
 /**
  * 추리 작성 모드. 송신 단말(질문 입력) 자리에 들어가, 위의 수신 기록을 보며 추리를 쓴다.

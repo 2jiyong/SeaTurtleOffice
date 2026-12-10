@@ -553,13 +553,13 @@ describe('추리 작성 모드', () => {
     expect(api.guess).toHaveBeenCalledTimes(1)
   })
 
-  it('추리 작성 모드는 이상한 점마다 이유를 쓰라고 안내한다', async () => {
+  it('추리 작성 모드는 상황이 왜 일어났는지 빠짐없이 설명하라고 안내한다', async () => {
     const user = userEvent.setup()
     await openGame()
     await user.click(screen.getByRole('button', { name: '추리 제출' }))
     const region = screen.getByRole('region', { name: '추리 작성' })
     expect(within(region).getByRole('note').textContent).toBe(
-      '문제 속 이상한 점마다 그 이유를 모두 작성해야 합니다. 알고 있어도 쓰지 않은 내용은 밝히지 않은 것으로 봅니다.',
+      '문제에 나온 상황이 왜 일어났는지 빠짐없이 설명해야 합니다.',
     )
     expect(region.textContent).not.toContain('알아낸 사실을 빠짐없이')
   })
@@ -571,7 +571,7 @@ describe('추리 작성 모드', () => {
     const box = screen.getByRole('textbox', { name: '추리' })
     const ids = (box.getAttribute('aria-describedby') ?? '').split(' ')
     const texts = ids.map((id) => document.getElementById(id)?.textContent)
-    expect(texts).toContain('문제 속 이상한 점마다 그 이유를 모두 작성해야 합니다. 알고 있어도 쓰지 않은 내용은 밝히지 않은 것으로 봅니다.')
+    expect(texts).toContain('문제에 나온 상황이 왜 일어났는지 빠짐없이 설명해야 합니다.')
     expect(texts).toContain('추리가 틀리면 사용 3을 씁니다.')
   })
 

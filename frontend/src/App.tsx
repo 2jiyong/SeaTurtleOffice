@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState } from 'react'
 import { trackPage } from './analytics.ts'
 import { api, BUDGET_EXHAUSTED, type ServerInfo } from './api.ts'
 import GamePage from './GamePage.tsx'
@@ -6,7 +6,7 @@ import ResultPage from './ResultPage.tsx'
 import { readRoute, replaceRoute } from './route.ts'
 import ScenarioList from './ScenarioList.tsx'
 import SoundLab from './SoundLab.tsx'
-import { isMuted, setMuted, subscribeMuted, unlockAudio } from './sound.ts'
+import SoundToggles from './SoundToggles.tsx'
 
 export default function App() {
   const [route, setRoute] = useState(() => readRoute(window.location.hash))
@@ -64,7 +64,7 @@ export default function App() {
           <span>바다거북 사무소</span>
         </button>
         <p className="brand-sub">응시자는 모든 것을 알고 있습니다. 다만 묻는 말에만, 짧게 답할 뿐입니다.</p>
-        <SoundToggle />
+        <SoundToggles />
       </header>
       {budgetOut && <p className="banner">오늘 응시자와의 교신량이 모두 찼습니다. 내일 다시 시도해 주세요.</p>}
       {info && !info.judgeOnline && (
@@ -109,36 +109,5 @@ export default function App() {
         이 열람실에서 한 모든 질문은 기록됩니다. 기록의 소유권은 도시에 있으며, 열람자의 신체와 정신에 생긴 변화는 사무소의 책임이 아닙니다.
       </footer>
     </div>
-  )
-}
-
-/** 효과음 켜고 끄기. 상태는 이 기기에 남는다. */
-function SoundToggle() {
-  const muted = useSyncExternalStore(subscribeMuted, isMuted)
-  return (
-    <button
-      type="button"
-      className={`sound-toggle ${muted ? 'off' : ''}`}
-      aria-pressed={!muted}
-      aria-label="효과음"
-      title={muted ? '효과음 켜기' : '효과음 끄기'}
-      onClick={() => {
-        setMuted(!muted)
-        unlockAudio()
-      }}
-    >
-      <svg viewBox="0 0 24 24" aria-hidden>
-        <path className="body" d="M4 9h4l5-4v14l-5-4H4Z" />
-        {muted ? (
-          <path d="m16 9 5 6m0-6-5 6" />
-        ) : (
-          <>
-            <path d="M16 9.5a3.5 3.5 0 0 1 0 5" />
-            <path d="M18.5 7a7 7 0 0 1 0 10" />
-          </>
-        )}
-      </svg>
-      <span>{muted ? '소리 꺼짐' : '소리 켜짐'}</span>
-    </button>
   )
 }

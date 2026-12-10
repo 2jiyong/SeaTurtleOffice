@@ -5,10 +5,12 @@ import type { Closeness, GameStatus, Tone } from './api.ts'
  * - 효과음(사건 열람, 무전 잡음, 신호음, 계시, 끝 장면)은 음원 파일 없이 Web Audio로 그 자리에서 만든다.
  * - 목소리는 대사 하나에 녹음 파일 하나(frontend/public/voice/)를 낸다.
  * AudioContext가 없는 곳(테스트의 jsdom 등)에서는 아무 소리도 내지 않는다.
- * 음소거 여부는 이 기기의 localStorage에 남는다. 소리는 개발 서버의 #/sounds에서 미리 들을 수 있다.
+ * 음소거 여부와 목소리 켜짐 여부는 이 기기의 localStorage에 남는다. 소리는 개발 서버의 #/sounds에서 미리 들을 수 있다.
  */
 
 const MUTE_KEY = 'sound-muted'
+/** 목소리만 끈다('1'). 효과음은 그대로 난다. */
+const VOICE_KEY = 'voice-off'
 /** 전체 음량. 효과음 하나하나의 gain은 이 아래에서 곱해진다. */
 const MASTER = 0.5
 /** 무전 글자가 맞춰지는 시간(Transmission의 DECODE_MS와 같다). 판정음은 이때 울린다. */
@@ -45,7 +47,7 @@ export function setMuted(next: boolean) {
   listeners.forEach((l) => l())
 }
 
-/** useSyncExternalStore용 구독 */
+/** useSyncExternalStore용 구독(음소거·목소리 어느 쪽이 바뀌어도 알린다) */
 export function subscribeMuted(listener: () => void) {
   listeners.add(listener)
   return () => listeners.delete(listener)
@@ -165,14 +167,35 @@ const VOICES: Voice[] = ['yes', 'no', 'partial', 'irrelevant', 'invalid', 'retry
 const VOICE_GAIN = 1.0
 const voiceBufs = new Map<Voice, AudioBuffer>()
 let voiceBytes: Map<Voice, Promise<ArrayBuffer>> | null = null
-/** 목소리를 낼까. 끄면 효과음만 나고 목소리 파일도 받지 않는다(미리 듣기 화면에서만 끈다). */
-let voiceOn = true
+function readVoiceOn() {
+  try {
+    return localStorage.getItem(VOICE_KEY) !== '1'
+  } catch {
+    return true
+  }
+}
 
-/** 목소리를 켜고 끈다(미리 듣기 화면에서 비교할 때). 켜면 그때 파일을 받는다. */
+/** 목소리를 낼까. 끄면 효과음만 나고 목소리 파일도 받지 않는다. */
+let voiceOn = readVoiceOn()
+
+export function isVoiceOn() {
+  return voiceOn
+}
+
+/** 목소리를 켜고 끈다. 이 기기에 남는다. 켜면 그때 파일을 받는다. */
 export function setVoiceOn(on: boolean) {
   voiceOn = on
+  try {
+    localStorage.setItem(VOICE_KEY, on ? '0' : '1')
+  } catch {
+    // 저장할 수 없으면 이번 방문에서만 유지한다.
+  }
   if (on) preloadVoices()
+  listeners.forEach((l) => l())
 }
+
+/** useSyncExternalStore용 구독(목소리). 음소거와 같은 알림을 쓴다. */
+export const subscribeVoice = subscribeMuted
 
 /**
  * 목소리 파일을 미리 받아 둔다(사건 화면을 열 때). 오디오는 사용자가 누르기 전에는 깨울 수 없어서,

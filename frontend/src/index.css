@@ -138,8 +138,13 @@ h3 {
   color: var(--room-muted);
 }
 
-.sound-toggle {
+.sound-toggles {
   margin-left: auto;
+  display: flex;
+  gap: 6px;
+}
+
+.sound-toggle {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -173,6 +178,11 @@ h3 {
 
 .sound-toggle.off {
   color: var(--room-muted);
+}
+
+.sound-toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* 효과음 미리 듣기(개발 서버 전용) */

@@ -1,6 +1,6 @@
 import { ANSWER_TEXT, type Closeness, type Tone } from './api.ts'
 import { useEffect, useState } from 'react'
-import { playAnswer, playEnd, playGuess, playHint, playOpen, preloadVoices, setVoiceOn, unlockAudio } from './sound.ts'
+import { isVoiceOn, playAnswer, playEnd, playGuess, playHint, playOpen, preloadVoices, setVoiceOn, unlockAudio } from './sound.ts'
 
 const TONES: Tone[] = ['yes', 'no', 'partial', 'irrelevant', 'invalid']
 const toneSay = (t: Tone) => Object.values(ANSWER_TEXT).find((a) => a.tone === t)!.say
@@ -13,7 +13,7 @@ const GUESSES: [Exclude<Closeness, 'CORRECT'>, string][] = [
 /** 개발 서버에서만 여는 효과음 미리 듣기(#/sounds). 게임을 하지 않고 소리를 들어 보고 다듬을 때 쓴다. */
 export default function SoundLab() {
   useEffect(preloadVoices, [])
-  const [voice, setVoice] = useState(true)
+  const [voice, setVoice] = useState(isVoiceOn)
   const play = (fn: () => void) => () => {
     unlockAudio()
     fn()

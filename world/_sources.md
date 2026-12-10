@@ -47,3 +47,5 @@
 | 2026-11-23 | U사 (전체, 2026-10-09 수정본) | 새 항목: region.district-21, wing.u-corp.singularity, wing.u-corp.taboo / 다시 씀: wing.u-corp / 베이스: 없음 |
 | 2026-11-23 | Warp Corporation (전체, 2026-11-12 수정본), 워프 열차 (전체, 2026-10-06 수정본) | 새 항목: region.district-23, technology.warp-train, .truth, .cleanup, wing.w-corp.history / 다시 씀: wing.w-corp / 베이스: 없음 |
 | 2026-11-23 | 혈귀(Project Moon 세계관) (전체, 2026-10-31 수정본) | 새 항목: species.bloodfiend.traits, .thirst, .kindred, .blood-bag, .society, .members, .members.lower / 다시 씀: species.bloodfiend / 병합: event.bloodfiend-war, business.hotel-lariere, business.la-manchaland, office.rusk, office.multicrack / 베이스: 없음 |
+| 2026-12-07 | 토미 & 메어리 (전체, 2026-11-18 수정본), 사랑마을 (전체, 2026-12-06 수정본) | 새 항목: character.tommy-and-merry, character.tommy-and-merry.leviathan, syndicate.love-town / 수정: event.leviathan-era(related) / 베이스: 없음 |
+| 2026-12-09 | K사 (일부: HP앰플 정제 원리) | 수정: technology.hp-ampoule.truth(정제는 사람의 관념으로 희석하는 절차) / 베이스: 없음 |

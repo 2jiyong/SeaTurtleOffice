@@ -227,6 +227,17 @@ public class GameService {
 		}
 	}
 
+	/**
+	 * 끝난 판의 질문 하나를 신고한다. 메모는 앞뒤 공백을 지우고, 비면 null로 남긴다.
+	 * 없는 판·다른 기기·숨긴 판, 그 판에 없는 질문은 GameNotFoundException, 진행 중인 판·이미 신고한 질문은 409.
+	 */
+	public void report(String clientId, String id, int seq, String memo) {
+		String note = memo == null || memo.isBlank() ? null : memo.strip();
+		if (!store.report(clientId, id, seq, note)) {
+			throw new GameNotFoundException("질문");
+		}
+	}
+
 	/** 초기화: 판을 숨기고 기기에서는 새로 시작하게 한다. 판과 기록, 이벤트는 DB에 남는다. */
 	public void reset(String clientId, String id) {
 		Game game = get(clientId, id);

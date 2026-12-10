@@ -1,5 +1,5 @@
-import { useState, type ReactNode, type RefObject } from 'react'
-import { answerText, askedCount, propositionLine, type Closeness, type GameView, type GuessRecord, type QuestionRecord } from './api.ts'
+import { useState, type FormEvent, type ReactNode, type RefObject } from 'react'
+import { answerText, ApiError, askedCount, propositionLine, type Closeness, type GameView, type GuessRecord, type QuestionRecord } from './api.ts'
 import Risk from './Risk.tsx'
 import Transmission from './Transmission.tsx'
 import WatcherEye from './WatcherEye.tsx'
@@ -64,6 +64,7 @@ export function CaseScreen({ game, label, footer }: { game: GameView; label: str
  * viewAllHints면 열지 않은 계시 눈금도 눌러서 볼 수 있다(결과 페이지).
  * showReasons면 질문마다 판정 근거를 보여 준다(결과 페이지. 근거는 끝난 판에만 온다).
  * onTogglePin이 있으면 질문마다 표시(★) 버튼을 두고, 없으면(결과 페이지) 표시한 질문에 ★만 보인다.
+ * onReport가 있으면(결과 페이지) 질문마다 신고 버튼을 두고, 누르면 그 질문 아래에 메모 칸을 연다(한 번에 하나).
  * "★ 표시만" 보기는 표시한 질문만 남기고 추리를 숨긴다. 판정 중인 줄은 그대로 둔다(보낸 것이 사라져 보이지 않게).
  */
 export function ReceiveLog({
@@ -78,6 +79,8 @@ export function ReceiveLog({
   showReasons = false,
   onTogglePin,
   pinning,
+  onReport,
+  reportSending,
   children,
 }: {
   game: GameView
@@ -92,10 +95,16 @@ export function ReceiveLog({
   onTogglePin?: (seq: number, pinned: boolean) => void
   /** 표시 요청이 진행 중인 질문의 seq(그 ★만 잠시 막는다) */
   pinning?: Set<number>
+  /** 질문의 답 신고(결과 페이지). 실패하면 거절되는 Promise */
+  onReport?: (seq: number, memo: string) => Promise<void>
+  /** 신고를 보내는 중인 질문(seq). 응답 전까지 그 질문은 다시 열 수 없다 */
+  reportSending?: ReadonlySet<number>
   children?: ReactNode
 }) {
   // 보기 전환(전체 / ★ 표시만). 저장하지 않는다.
   const [onlyPinned, setOnlyPinned] = useState(false)
+  // 신고 메모 칸이 열린 질문의 seq(한 번에 하나)
+  const [reporting, setReporting] = useState<number | null>(null)
   const questions = onlyPinned ? game.questions.filter((q) => q.pinned) : game.questions
   const entries: Entry[] = [
     ...questions.map((item) => ({ kind: 'question' as const, item })),
@@ -167,6 +176,31 @@ export function ReceiveLog({
                       {reason}
                     </p>
                   )}
+                  {onReport && (
+                    <div className="entry-report">
+                      {e.item.reported ? (
+                        <span className="report-done">신고됨</span>
+                      ) : reporting === e.item.seq ? (
+                        <ReportForm
+                          onSubmit={async (memo) => {
+                            const seq = e.item.seq
+                            await onReport(seq, memo)
+                            // 기다리는 사이 다른 질문의 칸을 열었으면 그 칸은 그대로 둔다.
+                            setReporting((open) => (open === seq ? null : open))
+                          }}
+                          onCancel={() => setReporting(null)}
+                        />
+                      ) : reportSending?.has(e.item.seq) ? (
+                        <button type="button" className="report-open" disabled>
+                          보내는 중
+                        </button>
+                      ) : (
+                        <button type="button" className="report-open" onClick={() => setReporting(e.item.seq)}>
+                          신고
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </li>
               )
             }
@@ -196,6 +230,52 @@ export function ReceiveLog({
       </div>
       {children}
     </div>
+  )
+}
+
+/** 신고 메모 칸. 보내는 중에는 다시 보낼 수 없고, 실패하면 메모를 두고 오류를 보인다. */
+function ReportForm({ onSubmit, onCancel }: { onSubmit: (memo: string) => Promise<void>; onCancel: () => void }) {
+  const [memo, setMemo] = useState('')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (sending) return
+    setSending(true)
+    setError(null)
+    try {
+      await onSubmit(memo.trim())
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '신고를 보내지 못했습니다. 다시 시도해 주세요.')
+      setSending(false)
+    }
+  }
+  return (
+    <form className="report-form" onSubmit={submit}>
+      <textarea
+        value={memo}
+        maxLength={200}
+        rows={2}
+        aria-label="신고 메모"
+        placeholder="무엇이 이상한가요? (선택)"
+        readOnly={sending}
+        autoFocus
+        onChange={(e) => setMemo(e.target.value)}
+      />
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="report-actions">
+        <button type="button" disabled={sending} onClick={onCancel}>
+          취소
+        </button>
+        <button className="report-send" disabled={sending}>
+          {sending ? '보내는 중' : '신고 보내기'}
+        </button>
+      </div>
+    </form>
   )
 }
 

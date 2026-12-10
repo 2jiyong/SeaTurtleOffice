@@ -40,6 +40,8 @@ export interface QuestionRecord {
   reason?: string | null
   /** 플레이어가 단 표시(★). 예전 응답에는 없을 수 있다(없으면 꺼진 것으로 본다) */
   pinned?: boolean
+  /** 끝난 판에서 이 질문의 답을 신고했는가(메모는 오지 않는다) */
+  reported?: boolean
 }
 
 export interface HintRecord {
@@ -216,6 +218,8 @@ export const api = {
   /** 질문 표시(★)를 켜거나 끈다. 판정·점수와는 상관없다 */
   pin: (id: string, seq: number, pinned: boolean) =>
     request<void>(`/games/${id}/questions/${seq}/pin`, { pinned }, 'PUT'),
+  /** 끝난 판의 질문 답을 신고한다. 메모는 비어도 된다(서버가 비면 남기지 않는다) */
+  report: (id: string, seq: number, memo: string) => request<void>(`/games/${id}/questions/${seq}/report`, { memo }),
 }
 
 /** 진행자의 말(say)과 그 아래 안내 문장(note). 서버는 코드만 보내고, 문장은 여기에만 둔다. */

@@ -1203,3 +1203,8 @@ describe('질문 표시', () => {
     expect(screen.getByText('방금 보낸 질문')).toBeTruthy()
   })
 })
+
+it('게임 화면에는 신고 버튼이 없다', async () => {
+  await openGame({ questions: [{ no: 1, seq: 1, text: '질문', answer: 'YES' }] })
+  expect(screen.queryByRole('button', { name: '신고' })).toBeNull()
+})

@@ -124,18 +124,43 @@ public class GameStore {
 	 */
 	@Transactional
 	public boolean pin(String clientId, String gameId, int seq, boolean pinned) {
+		GameEntity entity = lockOwned(clientId, gameId);
+		if (entity.status != GameStatus.PLAYING) {
+			throw new GameEndedException();
+		}
+		return repo.pinQuestion(entity.id, seq, Kind.QUESTION, pinned) == 1;
+	}
+
+	/**
+	 * 끝난 판의 질문 하나를 신고한다(메모는 null일 수 있다). 판 행을 잠근 트랜잭션에서 상태를 확인하고,
+	 * 아직 신고하지 않은 줄만 바꾼다. 없는 판·다른 기기·숨긴 판은 GameNotFoundException("게임"),
+	 * 진행 중인 판과 이미 신고한 질문은 IllegalStateException(409). 그 판에 그 seq의 질문이 없으면 false.
+	 */
+	@Transactional
+	public boolean report(String clientId, String gameId, int seq, String memo) {
+		GameEntity entity = lockOwned(clientId, gameId);
+		if (entity.status == GameStatus.PLAYING) {
+			throw new IllegalStateException("진행 중인 판은 신고할 수 없습니다");
+		}
+		if (repo.reportQuestion(entity.id, seq, Kind.QUESTION, memo, OffsetDateTime.now()) == 1) {
+			return true;
+		}
+		if (repo.questionExists(entity.id, seq, Kind.QUESTION)) {
+			throw new IllegalStateException("이미 신고한 질문입니다");
+		}
+		return false;
+	}
+
+	/** 이 기기의 숨기지 않은 판을 잠그고 읽는다. 시나리오가 사라진 판도 없는 판으로 본다. */
+	private GameEntity lockOwned(String clientId, String gameId) {
 		Optional<UUID> client = uuid(clientId);
 		Optional<UUID> id = uuid(gameId);
 		if (client.isEmpty() || id.isEmpty()) {
 			throw new GameNotFoundException("게임");
 		}
-		GameEntity entity = repo.findLockedByIdAndClientIdAndHiddenAtIsNull(id.get(), client.get())
+		return repo.findLockedByIdAndClientIdAndHiddenAtIsNull(id.get(), client.get())
 				.filter(e -> content.scenario(e.scenarioSlug).isPresent())
 				.orElseThrow(() -> new GameNotFoundException("게임"));
-		if (entity.status != GameStatus.PLAYING) {
-			throw new GameEndedException();
-		}
-		return repo.pinQuestion(id.get(), seq, Kind.QUESTION, pinned) == 1;
 	}
 
 	/** save()는 새 줄(seq가 DB보다 큰 것)만 넣으므로, 이미 있는 질문의 표시(pinned)를 덮어쓰지 않는다. */
@@ -182,7 +207,8 @@ public class GameStore {
 			for (GameEntryEntity e : entity.entries) {
 				switch (e.kind) {
 					case QUESTION -> questions.add(
-							new Game.QuestionRecord(e.no, e.seq, e.text, e.answer, e.proposition, e.reason, e.pinned));
+							new Game.QuestionRecord(e.no, e.seq, e.text, e.answer, e.proposition, e.reason, e.pinned,
+								e.reportedAt != null, e.reportMemo));
 					case GUESS -> guesses.add(new Game.GuessRecord(e.seq, e.text, e.correct, e.closeness,
 							e.matched == null ? null : List.of(e.matched), e.keywordTotal, e.reason));
 					case HINT -> hints.add(new Game.HintRecord(e.no, e.seq, e.text));

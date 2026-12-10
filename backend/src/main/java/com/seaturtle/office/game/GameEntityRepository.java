@@ -44,4 +44,13 @@ interface GameEntityRepository extends JpaRepository<GameEntity, UUID> {
 	@Modifying(clearAutomatically = true, flushAutomatically = true)
 	@Query("update GameEntryEntity e set e.pinned = :pinned where e.game.id = :gameId and e.seq = :seq and e.kind = :kind")
 	int pinQuestion(UUID gameId, int seq, GameEntryEntity.Kind kind, boolean pinned);
+
+	/** 아직 신고하지 않은 질문 한 줄에 신고 시각과 메모를 남긴다. 판의 version은 건드리지 않는다. 바뀐 줄 수를 돌려준다. */
+	@Modifying(clearAutomatically = true, flushAutomatically = true)
+	@Query("update GameEntryEntity e set e.reportedAt = :now, e.reportMemo = :memo"
+			+ " where e.game.id = :gameId and e.seq = :seq and e.kind = :kind and e.reportedAt is null")
+	int reportQuestion(UUID gameId, int seq, GameEntryEntity.Kind kind, String memo, OffsetDateTime now);
+
+	@Query("select count(e) > 0 from GameEntryEntity e where e.game.id = :gameId and e.seq = :seq and e.kind = :kind")
+	boolean questionExists(UUID gameId, int seq, GameEntryEntity.Kind kind);
 }

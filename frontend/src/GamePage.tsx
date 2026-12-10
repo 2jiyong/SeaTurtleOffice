@@ -2,7 +2,7 @@ import { trackEvent } from './analytics.ts'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { answerText, api, ApiError, isRejected, type GameView } from './api.ts'
 import ConfirmDialog from './ConfirmDialog.tsx'
-import GuessDialog from './GuessDialog.tsx'
+import GuessComposer from './GuessComposer.tsx'
 import { CaseScreen, ReceiveLog, type Pending } from './GameRecords.tsx'
 import RevelationDialog from './RevelationDialog.tsx'
 import SignalCut from './SignalCut.tsx'
@@ -21,13 +21,15 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
   const [game, setGame] = useState<GameView | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [text, setText] = useState('')
-  // 추리 창이 떠 있는가. 입력창은 질문 전용이고, 추리는 이 창에서만 보낸다.
+  // 송신 단말이 추리 작성 모드인가. 질문 입력은 질문 전용이고, 추리는 작성 모드에서만 보낸다.
   const [guessOpen, setGuessOpen] = useState(false)
   const [guessError, setGuessError] = useState<string | null>(null)
   // 쓰던 추리. 창을 닫아도 남고, 보내고 나서야 비운다.
   const [guessText, setGuessText] = useState('')
   const questionBox = useRef<HTMLTextAreaElement>(null)
   const guessButton = useRef<HTMLButtonElement>(null)
+  // 작성 모드에서 돌아오면 다시 그려진 질문 칸(막혀 있으면 추리 제출 버튼)에 초점을 준다.
+  const refocusComposer = useRef(false)
   const [pending, setPending] = useState<Pending>(null)
   // 힌트·포기 요청 중. 질문 판정(pending)과 함께, 진행 중에는 게임 상태를 바꾸는 요청을 더 보내지 않는다.
   const [acting, setActing] = useState(false)
@@ -64,7 +66,15 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameId])
 
-  // 마지막 추리 기회가 오면 추리 창을 바로 연다(닫아도 추리 제출 버튼은 남는다).
+  useEffect(() => {
+    if (guessOpen || !refocusComposer.current) return
+    refocusComposer.current = false
+    const box = questionBox.current
+    if (box && !box.disabled) box.focus()
+    else guessButton.current?.focus()
+  }, [guessOpen])
+
+  // 마지막 추리 기회가 오면 추리 작성 모드를 바로 연다(돌아가도 추리 제출 버튼은 남는다).
   const finalChance = game?.finalChance ?? false
   useEffect(() => {
     if (finalChance) setGuessOpen(true)
@@ -136,16 +146,15 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
     }
   }
 
-  // 추리 창을 닫고 초점을 질문 입력창으로(마지막 기회라 막혀 있으면 추리 제출 버튼으로) 돌려준다.
+  // 작성 모드를 닫고 초점을 질문 입력창으로(마지막 기회라 막혀 있으면 추리 제출 버튼으로) 돌려준다.
+  // 질문 입력은 작성 모드가 닫힌 뒤에 다시 그려지므로 초점은 위의 효과에서 준다.
   const closeGuess = () => {
+    refocusComposer.current = true
     setGuessOpen(false)
-    const box = questionBox.current
-    if (box && !box.disabled) box.focus()
-    else guessButton.current?.focus()
   }
 
-  // 보내면 창을 바로 닫고, 판정을 기다리는 추리는 질문처럼 수신 기록에 '수신 중'으로 보인다.
-  // 실패하면 창을 다시 열어 쓴 글과 오류를 보여 준다(글은 보내고 판정이 끝나야 비운다).
+  // 보내면 작성 모드를 바로 닫고, 판정을 기다리는 추리는 질문처럼 수신 기록에 '수신 중'으로 보인다.
+  // 실패하면 작성 모드를 다시 열어 쓴 글과 오류를 보여 준다(글은 보내고 판정이 끝나야 비운다).
   const submitGuess = async (value: string) => {
     if (busy) return
     unlockAudio()
@@ -237,7 +246,19 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
           onRequestHint={() => act(() => api.hint(game.id))}
           onTogglePin={togglePin}
         >
-        {playing && (
+        {playing && guessOpen && (
+          <GuessComposer
+            text={guessText}
+            onText={setGuessText}
+            costNote={game.finalChance ? '이 추리는 횟수를 쓰지 않습니다.' : `추리가 틀리면 사용 ${GUESS_COST}을 씁니다.`}
+            finalChance={game.finalChance}
+            pending={pending?.mode === 'guess'}
+            error={guessError}
+            onSubmit={submitGuess}
+            onClose={closeGuess}
+          />
+        )}
+        {playing && !guessOpen && (
           <form className="composer" onSubmit={submit}>
             <div className="terminal-head">
               <span>송신 단말 // CH-07</span>
@@ -309,17 +330,6 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
           confirmLabel="조사를 중단한다"
           onCancel={cancelGiveUp}
           onConfirm={confirmGiveUp}
-        />
-      )}
-      {guessOpen && playing && (
-        <GuessDialog
-          text={guessText}
-          onText={setGuessText}
-          costNote={game.finalChance ? '이 추리는 횟수를 쓰지 않습니다.' : `추리가 틀리면 사용 ${GUESS_COST}을 씁니다.`}
-          pending={pending?.mode === 'guess'}
-          error={guessError}
-          onSubmit={submitGuess}
-          onClose={closeGuess}
         />
       )}
       {ending && game.status !== 'PLAYING' && <SignalCut status={game.status} onDone={onEnded} />}

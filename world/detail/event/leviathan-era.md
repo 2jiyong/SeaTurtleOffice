@@ -7,7 +7,7 @@ works: [ruina, limbus, other]
 era: [limbus-era]
 certainty: official
 parent: null
-related: [event.second-white-night, wing.n-corp, syndicate.fingers]
+related: [event.second-white-night, wing.n-corp, syndicate.fingers, character.tommy-and-merry.leviathan]
 updated: 2026-11-21
 ---
 

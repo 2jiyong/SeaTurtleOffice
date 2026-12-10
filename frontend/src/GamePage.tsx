@@ -30,13 +30,14 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
   const guessButton = useRef<HTMLButtonElement>(null)
   // 표시(★) 요청이 진행 중인 질문의 seq. 같은 질문의 요청이 겹쳐 순서가 뒤바뀌지 않게 끝날 때까지 그 ★만 막는다.
   const [pinning, setPinning] = useState<Set<number>>(() => new Set())
-  // 판정 응답에 덧씌울 표시: 그 요청을 보낼 때 아직 저장 중이었거나 보낸 뒤에 바꾼 것만.
-  // 응답은 요청을 받은 순간의 판이라 이 값들이 빠져 있을 수 있다. 그 전에 저장을 마친 표시는 응답(서버 값)을 따른다.
-  const touchedPins = useRef(new Map<number, boolean>())
-  // 저장 중인 표시의 seq(요청을 보낼 때 곧바로 읽어야 해서 상태가 아닌 ref로도 든다)
+  // 이 화면에서 바꾼 표시와 그 순번(pinClock). 서버에서 판을 받으면(판정 응답, 다시 불러오기) mergePins가
+  // 저장 중인 표시와 그 요청을 보낸 뒤에 바꾼 표시만 화면 값으로 남기고, 나머지는 서버 값을 따른다.
+  const pinClock = useRef(0)
+  const localPins = useRef(new Map<number, { pinned: boolean; at: number }>())
+  // 저장 중인 표시의 seq(응답을 받는 순간 곧바로 읽어야 해서 상태가 아닌 ref로도 든다)
   const inFlightPins = useRef(new Set<number>())
-  // 표시 저장 오류. 질문·추리 오류와 따로 두어, 다시 시도해 성공하면 지운다.
-  const [pinError, setPinError] = useState<string | null>(null)
+  // 표시 저장 오류와 그 질문. 질문·추리 오류와 따로 두고, 그 질문의 저장이 다시 성공해야 지운다.
+  const [pinError, setPinError] = useState<{ seq: number; message: string } | null>(null)
   // 작성 모드에서 돌아오면 다시 그려진 질문 칸(막혀 있으면 추리 제출 버튼)에 초점을 준다.
   const refocusComposer = useRef(false)
   const [pending, setPending] = useState<Pending>(null)
@@ -107,8 +108,21 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
 
   const playing = game.status === 'PLAYING'
   const busy = acting || pending !== null
+  /**
+   * 서버에서 받은 판에 이 화면의 표시(★)를 덧씌운다. readAt은 그 판을 요청한 순간의 pinClock.
+   * 서버는 요청을 받은 순간의 판을 돌려주므로, 저장 중인 표시와 요청 뒤에 바꾼 표시가 빠져 있을 수 있다(서버는 그 줄을
+   * 덮어쓰지 않으므로 화면 값이 맞다). 그 밖의 질문은 서버 값(다른 탭에서 바꾼 표시)을 따른다.
+   */
+  const mergePins = (next: GameView, readAt: number): GameView => ({
+    ...next,
+    questions: next.questions.map((q) => {
+      const local = localPins.current.get(q.seq)
+      return local && (inFlightPins.current.has(q.seq) || local.at > readAt) ? { ...q, pinned: local.pinned } : q
+    }),
+  })
+
   // 서버가 돌려준 게임으로 바꾸면서, 이전에 없던 기록만 '새로 들어온 것'으로 표시한다.
-  const receive = (next: GameView) => {
+  const receive = (next: GameView, readAt: number) => {
     const seqsOf = (g: GameView) => [...g.questions, ...g.guesses, ...g.hints].map((e) => e.seq)
     const before = new Set(seqsOf(game))
     setFreshSeqs(new Set(seqsOf(next).filter((s) => !before.has(s))))
@@ -123,21 +137,15 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
       returnFocus.current = document.activeElement as HTMLElement | null
       setOpenHint(next.hints.length - 1)
     }
-    const touched = touchedPins.current
-    touchedPins.current = new Map()
-    setGame(keepPins(next, touched))
-  }
-
-  // 판을 바꾸는 요청(질문·추리·힌트·포기)을 보낼 때: 이미 저장을 마친 표시는 덧씌울 목록에서 뺀다.
-  const startRequest = () => {
-    touchedPins.current = new Map([...touchedPins.current].filter(([seq]) => inFlightPins.current.has(seq)))
+    setGame(mergePins(next, readAt))
   }
 
   // 409: 다른 창에서 판이 바뀌었거나 이미 끝났다. 안내는 그대로 두고 최신 상태로 다시 불러온다.
   const reloadIfStale = (err: unknown) => {
     if (!(err instanceof ApiError) || err.status !== 409) return
+    const readAt = pinClock.current
     api.game(game.id).then(
-      (g) => (g.status === 'PLAYING' ? setGame(g) : onEnded()),
+      (g) => (g.status === 'PLAYING' ? setGame(mergePins(g, readAt)) : onEnded()),
       () => {},
     )
   }
@@ -147,13 +155,13 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
     const value = text.trim()
     if (!value || busy || game.finalChance) return
     unlockAudio()
-    startRequest()
+    const readAt = pinClock.current
     setPending({ mode: 'question', text: value })
     setError(null)
     setText('')
     try {
       // 질문 하나로 힌트가 열릴 수 있어서 게임 전체를 받는다.
-      receive(await api.ask(game.id, value))
+      receive(await api.ask(game.id, value), readAt)
     } catch (err) {
       setError((err as Error).message)
       setText(value)
@@ -175,7 +183,7 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
   const submitGuess = async (value: string) => {
     if (busy) return
     unlockAudio()
-    startRequest()
+    const readAt = pinClock.current
     setPending({ mode: 'guess', text: value })
     setError(null)
     closeGuess()
@@ -183,7 +191,7 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
       const next = await api.guess(game.id, value)
       // 이 추리로 계시가 열리면 계시창을 닫은 뒤 질문 입력창으로 돌아오게 한다.
       returnFocus.current = questionBox.current
-      receive(next)
+      receive(next, readAt)
       setGuessText('')
     } catch (err) {
       setGuessError((err as Error).message)
@@ -196,7 +204,7 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
 
   // 질문 표시(★): 화면을 바로 바꾸고 서버에 보낸다. 실패하면 되돌린다. 판정 중이어도 막지 않는다.
   const setPinned = (seq: number, pinned: boolean) => {
-    touchedPins.current.set(seq, pinned)
+    localPins.current.set(seq, { pinned, at: ++pinClock.current })
     setGame((g) => g && { ...g, questions: g.questions.map((q) => (q.seq === seq ? { ...q, pinned } : q)) })
   }
   const togglePin = async (seq: number, pinned: boolean) => {
@@ -206,10 +214,12 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
     setPinned(seq, pinned)
     try {
       await api.pin(game.id, seq, pinned)
-      setPinError(null)
+      setPinError((e) => (e?.seq === seq ? null : e))
     } catch (err) {
       setPinned(seq, !pinned)
-      setPinError((err as Error).message)
+      // 서버가 보낸 안내는 그대로, 네트워크 예외(브라우저의 영어 문장)는 한국어 문장으로 바꾼다.
+      const message = err instanceof ApiError ? err.message : '표시를 저장하지 못했습니다. 다시 시도해 주세요.'
+      setPinError({ seq, message })
       reloadIfStale(err)
     } finally {
       inFlightPins.current.delete(seq)
@@ -224,11 +234,11 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
   const act = async (fn: () => Promise<GameView>) => {
     if (busy) return
     unlockAudio()
-    startRequest()
+    const readAt = pinClock.current
     setActing(true)
     setError(null)
     try {
-      receive(await fn())
+      receive(await fn(), readAt)
     } catch (err) {
       setError((err as Error).message)
       reloadIfStale(err)
@@ -355,7 +365,7 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
         </ReceiveLog>
 
         {error && <p className="error">{error}</p>}
-        {pinError && <p className="error">{pinError}</p>}
+        {pinError && <p className="error">{pinError.message}</p>}
 
       </div>
       {confirmingGiveUp && (
@@ -374,16 +384,6 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
       )}
     </section>
   )
-}
-
-/**
- * 응답으로 받은 판에, 마지막 응답 뒤 이 화면에서 바꾼 표시(★)만 덧씌운다. 판정 응답은 요청을 받은 순간의 판이라
- * 판정 중에 누른 표시가 빠져 있을 수 있다(서버는 그 줄을 덮어쓰지 않으므로 화면 값이 맞다).
- * 이 화면에서 건드리지 않은 질문은 서버 값(다른 탭에서 바꾼 표시)을 그대로 쓴다.
- */
-function keepPins(next: GameView, touched: Map<number, boolean>): GameView {
-  if (touched.size === 0) return next
-  return { ...next, questions: next.questions.map((q) => (touched.has(q.seq) ? { ...q, pinned: touched.get(q.seq) } : q)) }
 }
 
 /**

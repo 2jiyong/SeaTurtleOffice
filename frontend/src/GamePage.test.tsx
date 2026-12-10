@@ -1118,6 +1118,56 @@ describe('질문 표시', () => {
     expect(screen.getByRole('button', { name: 'Q1 표시' }).getAttribute('aria-pressed')).toBe('true')
   })
 
+  it('저장 중인 표시는 판정 응답이 두 번 와도 남는다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockImplementation(never)
+    const answers: ((g: GameView) => void)[] = []
+    vi.mocked(api.ask).mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    await openGame({ questions: [q(1, false)] })
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    await user.type(screen.getByRole('textbox', { name: '질문' }), '둘{Enter}')
+    await act(async () => answers[0]({ ...game, used: 2, questions: [q(1, false), q(2, false, '둘')] }))
+    await user.type(screen.getByRole('textbox', { name: '질문' }), '셋{Enter}')
+    await act(async () => answers[1]({ ...game, used: 3, questions: [q(1, false), q(2, false, '둘'), q(3, false, '셋')] }))
+    expect(screen.getByRole('button', { name: 'Q1 표시' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('409 뒤 다시 불러온 판에도 그사이 바꾼 표시가 남는다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockResolvedValue(undefined)
+    vi.mocked(api.ask).mockRejectedValue(new ApiError('다른 창에서 판이 바뀌었습니다', 409))
+    await openGame({ questions: [q(1, false)] })
+    let reloaded: (g: GameView) => void = () => {}
+    vi.mocked(api.game).mockImplementation(() => new Promise((resolve) => (reloaded = resolve)))
+    await user.type(screen.getByRole('textbox', { name: '질문' }), '둘{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    await vi.waitFor(() => expect((screen.getByRole('button', { name: 'Q1 표시' }) as HTMLButtonElement).disabled).toBe(false))
+    await act(async () => reloaded({ ...game, questions: [q(1, false)] }))
+    expect(screen.getByRole('button', { name: 'Q1 표시' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('다른 질문의 표시 저장이 성공해도 실패한 질문의 오류는 남는다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockImplementation((_id, seq) =>
+      seq === 1 ? Promise.reject(new ApiError('표시를 바꾸지 못했습니다', 500)) : Promise.resolve(undefined),
+    )
+    await openGame({ questions: [q(1, false), q(2, false)] })
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    expect(await screen.findByText('표시를 바꾸지 못했습니다')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Q2 표시' }))
+    await vi.waitFor(() => expect(api.pin).toHaveBeenCalledWith('g1', 2, true))
+    expect(screen.getByText('표시를 바꾸지 못했습니다')).toBeTruthy()
+  })
+
+  it('표시 저장이 네트워크 오류로 실패하면 한국어로 안내한다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockRejectedValue(new TypeError('Failed to fetch'))
+    await openGame({ questions: [q(1, false)] })
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    expect(await screen.findByText('표시를 저장하지 못했습니다. 다시 시도해 주세요.')).toBeTruthy()
+    expect(screen.queryByText('Failed to fetch')).toBeNull()
+  })
+
   it('★ 표시만을 켜면 표시한 질문만 보이고 추리는 숨긴다', async () => {
     const user = userEvent.setup()
     await openGame({

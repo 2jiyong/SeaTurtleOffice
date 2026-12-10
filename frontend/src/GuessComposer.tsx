@@ -73,7 +73,7 @@ export default function GuessComposer({
         추리 작성
       </h2>
       {finalChance && <p className="final-chance">질문을 모두 썼습니다. 마지막 추리 기회가 한 번 남았습니다.</p>}
-      <p className="guess-notice" role="note">
+      <p id="guess-notice" className="guess-notice" role="note">
         {GUESS_NOTICE}
       </p>
       <form onSubmit={submit}>
@@ -83,6 +83,7 @@ export default function GuessComposer({
           maxLength={GUESS_LIMIT}
           rows={4}
           aria-label="추리"
+          aria-describedby="guess-notice guess-cost"
           placeholder="사건의 전말을 송신하라. 무엇이 일어났고, 누가 왜 그랬는지."
           readOnly={pending}
           onChange={(e) => onText(e.target.value)}

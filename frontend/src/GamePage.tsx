@@ -30,8 +30,13 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
   const guessButton = useRef<HTMLButtonElement>(null)
   // 표시(★) 요청이 진행 중인 질문의 seq. 같은 질문의 요청이 겹쳐 순서가 뒤바뀌지 않게 끝날 때까지 그 ★만 막는다.
   const [pinning, setPinning] = useState<Set<number>>(() => new Set())
-  // 마지막으로 응답을 받은 뒤 이 화면에서 바꾼 표시. 응답은 요청을 받은 순간의 판이라 이 값들이 빠져 있을 수 있다.
+  // 판정 응답에 덧씌울 표시: 그 요청을 보낼 때 아직 저장 중이었거나 보낸 뒤에 바꾼 것만.
+  // 응답은 요청을 받은 순간의 판이라 이 값들이 빠져 있을 수 있다. 그 전에 저장을 마친 표시는 응답(서버 값)을 따른다.
   const touchedPins = useRef(new Map<number, boolean>())
+  // 저장 중인 표시의 seq(요청을 보낼 때 곧바로 읽어야 해서 상태가 아닌 ref로도 든다)
+  const inFlightPins = useRef(new Set<number>())
+  // 표시 저장 오류. 질문·추리 오류와 따로 두어, 다시 시도해 성공하면 지운다.
+  const [pinError, setPinError] = useState<string | null>(null)
   // 작성 모드에서 돌아오면 다시 그려진 질문 칸(막혀 있으면 추리 제출 버튼)에 초점을 준다.
   const refocusComposer = useRef(false)
   const [pending, setPending] = useState<Pending>(null)
@@ -123,6 +128,11 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
     setGame(keepPins(next, touched))
   }
 
+  // 판을 바꾸는 요청(질문·추리·힌트·포기)을 보낼 때: 이미 저장을 마친 표시는 덧씌울 목록에서 뺀다.
+  const startRequest = () => {
+    touchedPins.current = new Map([...touchedPins.current].filter(([seq]) => inFlightPins.current.has(seq)))
+  }
+
   // 409: 다른 창에서 판이 바뀌었거나 이미 끝났다. 안내는 그대로 두고 최신 상태로 다시 불러온다.
   const reloadIfStale = (err: unknown) => {
     if (!(err instanceof ApiError) || err.status !== 409) return
@@ -137,6 +147,7 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
     const value = text.trim()
     if (!value || busy || game.finalChance) return
     unlockAudio()
+    startRequest()
     setPending({ mode: 'question', text: value })
     setError(null)
     setText('')
@@ -164,6 +175,7 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
   const submitGuess = async (value: string) => {
     if (busy) return
     unlockAudio()
+    startRequest()
     setPending({ mode: 'guess', text: value })
     setError(null)
     closeGuess()
@@ -190,14 +202,17 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
   const togglePin = async (seq: number, pinned: boolean) => {
     if (pinning.has(seq)) return
     setPinning((s) => new Set(s).add(seq))
+    inFlightPins.current.add(seq)
     setPinned(seq, pinned)
     try {
       await api.pin(game.id, seq, pinned)
+      setPinError(null)
     } catch (err) {
       setPinned(seq, !pinned)
-      setError((err as Error).message)
+      setPinError((err as Error).message)
       reloadIfStale(err)
     } finally {
+      inFlightPins.current.delete(seq)
       setPinning((s) => {
         const next = new Set(s)
         next.delete(seq)
@@ -209,6 +224,7 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
   const act = async (fn: () => Promise<GameView>) => {
     if (busy) return
     unlockAudio()
+    startRequest()
     setActing(true)
     setError(null)
     try {
@@ -339,6 +355,7 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
         </ReceiveLog>
 
         {error && <p className="error">{error}</p>}
+        {pinError && <p className="error">{pinError}</p>}
 
       </div>
       {confirmingGiveUp && (

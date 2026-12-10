@@ -564,6 +564,17 @@ describe('추리 작성 모드', () => {
     expect(region.textContent).not.toContain('알아낸 사실을 빠짐없이')
   })
 
+  it('추리 칸은 안내문과 비용 문구를 설명으로 가리킨다', async () => {
+    const user = userEvent.setup()
+    await openGame()
+    await user.click(screen.getByRole('button', { name: '추리 제출' }))
+    const box = screen.getByRole('textbox', { name: '추리' })
+    const ids = (box.getAttribute('aria-describedby') ?? '').split(' ')
+    const texts = ids.map((id) => document.getElementById(id)?.textContent)
+    expect(texts).toContain('문제 속 이상한 점마다 그 이유를 모두 작성해야 합니다. 알고 있어도 쓰지 않은 내용은 밝히지 않은 것으로 봅니다.')
+    expect(texts).toContain('추리가 틀리면 사용 3을 씁니다.')
+  })
+
   it('추리 칸에서 Enter는 줄바꿈이고 보내지 않는다', async () => {
     const user = userEvent.setup()
     await openGame()
@@ -1080,6 +1091,30 @@ describe('질문 표시', () => {
     await openGame({ questions: [q(1, false)] })
     await user.type(screen.getByRole('textbox', { name: '질문' }), '다음{Enter}')
     await act(async () => answer({ ...game, used: 2, questions: [q(1, true), q(2, false, '다음')] }))
+    expect(screen.getByRole('button', { name: 'Q1 표시' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('판정 요청 전에 저장을 마친 표시는 판정 응답의 서버 값을 따른다(그사이 다른 탭에서 바꿨을 수 있다)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockResolvedValue(undefined)
+    let answer: (g: GameView) => void = () => {}
+    vi.mocked(api.ask).mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    await openGame({ questions: [q(1, false)] })
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    await vi.waitFor(() => expect((screen.getByRole('button', { name: 'Q1 표시' }) as HTMLButtonElement).disabled).toBe(false))
+    await user.type(screen.getByRole('textbox', { name: '질문' }), '다음{Enter}')
+    await act(async () => answer({ ...game, used: 2, questions: [q(1, false), q(2, false, '다음')] }))
+    expect(screen.getByRole('button', { name: 'Q1 표시' }).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('표시 저장을 다시 시도해 성공하면 앞의 오류를 지운다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockRejectedValueOnce(new ApiError('표시를 바꾸지 못했습니다', 500)).mockResolvedValue(undefined)
+    await openGame({ questions: [q(1, false)] })
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    expect(await screen.findByText('표시를 바꾸지 못했습니다')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    await vi.waitFor(() => expect(screen.queryByText('표시를 바꾸지 못했습니다')).toBeNull())
     expect(screen.getByRole('button', { name: 'Q1 표시' }).getAttribute('aria-pressed')).toBe('true')
   })
 

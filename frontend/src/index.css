@@ -2917,6 +2917,17 @@ button.pin:focus-visible {
   box-shadow: inset 0 0 40px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(214 169 53 / 0.25);
 }
 
+/* 작성 모드에서도 수신 기록이 읽을 만큼 남게 한다. 자리가 모자라면 작성 칸 쪽이 줄고 그 안에서 스크롤한다. */
+.radio-unit:has(.guess-composer) .transcript.radio {
+  min-height: min(17rem, 55%);
+}
+
+.radio-unit .composer.guess-composer {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .guess-composer .terminal-head {
   margin: -12px -12px 10px;
   padding: 5px 12px;

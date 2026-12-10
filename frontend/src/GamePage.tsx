@@ -28,6 +28,10 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
   const [guessText, setGuessText] = useState('')
   const questionBox = useRef<HTMLTextAreaElement>(null)
   const guessButton = useRef<HTMLButtonElement>(null)
+  // 표시(★) 요청이 진행 중인 질문의 seq. 같은 질문의 요청이 겹쳐 순서가 뒤바뀌지 않게 끝날 때까지 그 ★만 막는다.
+  const [pinning, setPinning] = useState<Set<number>>(() => new Set())
+  // 마지막으로 응답을 받은 뒤 이 화면에서 바꾼 표시. 응답은 요청을 받은 순간의 판이라 이 값들이 빠져 있을 수 있다.
+  const touchedPins = useRef(new Map<number, boolean>())
   // 작성 모드에서 돌아오면 다시 그려진 질문 칸(막혀 있으면 추리 제출 버튼)에 초점을 준다.
   const refocusComposer = useRef(false)
   const [pending, setPending] = useState<Pending>(null)
@@ -114,7 +118,9 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
       returnFocus.current = document.activeElement as HTMLElement | null
       setOpenHint(next.hints.length - 1)
     }
-    setGame((prev) => keepPins(next, prev))
+    const touched = touchedPins.current
+    touchedPins.current = new Map()
+    setGame(keepPins(next, touched))
   }
 
   // 409: 다른 창에서 판이 바뀌었거나 이미 끝났다. 안내는 그대로 두고 최신 상태로 다시 불러온다.
@@ -177,9 +183,13 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
   }
 
   // 질문 표시(★): 화면을 바로 바꾸고 서버에 보낸다. 실패하면 되돌린다. 판정 중이어도 막지 않는다.
-  const setPinned = (seq: number, pinned: boolean) =>
+  const setPinned = (seq: number, pinned: boolean) => {
+    touchedPins.current.set(seq, pinned)
     setGame((g) => g && { ...g, questions: g.questions.map((q) => (q.seq === seq ? { ...q, pinned } : q)) })
+  }
   const togglePin = async (seq: number, pinned: boolean) => {
+    if (pinning.has(seq)) return
+    setPinning((s) => new Set(s).add(seq))
     setPinned(seq, pinned)
     try {
       await api.pin(game.id, seq, pinned)
@@ -187,6 +197,12 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
       setPinned(seq, !pinned)
       setError((err as Error).message)
       reloadIfStale(err)
+    } finally {
+      setPinning((s) => {
+        const next = new Set(s)
+        next.delete(seq)
+        return next
+      })
     }
   }
 
@@ -245,6 +261,7 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
           }}
           onRequestHint={() => act(() => api.hint(game.id))}
           onTogglePin={togglePin}
+          pinning={pinning}
         >
         {playing && guessOpen && (
           <GuessComposer
@@ -253,6 +270,8 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
             costNote={game.finalChance ? '이 추리는 횟수를 쓰지 않습니다.' : `추리가 틀리면 사용 ${GUESS_COST}을 씁니다.`}
             finalChance={game.finalChance}
             pending={pending?.mode === 'guess'}
+            busy={busy}
+            modalOpen={openHint !== null || confirmingGiveUp}
             error={guessError}
             onSubmit={submitGuess}
             onClose={closeGuess}
@@ -341,13 +360,13 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
 }
 
 /**
- * 응답으로 받은 판에, 화면에 이미 있던 질문의 표시(★)를 남긴다. 판정 응답은 요청을 받은 순간의 판이라
- * 판정 중에 누른 표시가 빠져 있다. 표시는 이 화면에서만 바뀌므로(서버도 그 줄을 덮어쓰지 않는다) 화면 값을 믿는다.
+ * 응답으로 받은 판에, 마지막 응답 뒤 이 화면에서 바꾼 표시(★)만 덧씌운다. 판정 응답은 요청을 받은 순간의 판이라
+ * 판정 중에 누른 표시가 빠져 있을 수 있다(서버는 그 줄을 덮어쓰지 않으므로 화면 값이 맞다).
+ * 이 화면에서 건드리지 않은 질문은 서버 값(다른 탭에서 바꾼 표시)을 그대로 쓴다.
  */
-function keepPins(next: GameView, prev: GameView | null): GameView {
-  if (!prev) return next
-  const pins = new Map(prev.questions.map((q) => [q.seq, q.pinned]))
-  return { ...next, questions: next.questions.map((q) => (pins.has(q.seq) ? { ...q, pinned: pins.get(q.seq) } : q)) }
+function keepPins(next: GameView, touched: Map<number, boolean>): GameView {
+  if (touched.size === 0) return next
+  return { ...next, questions: next.questions.map((q) => (touched.has(q.seq) ? { ...q, pinned: touched.get(q.seq) } : q)) }
 }
 
 /**

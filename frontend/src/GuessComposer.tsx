@@ -12,7 +12,8 @@ export const GUESS_NOTICE =
  * 질문 입력과는 머리·테두리·버튼을 다르게 해 헷갈려 보내지 않게 한다. Enter는 줄바꿈이고, 송신 버튼으로만 보낸다.
  * 쓰던 글은 부모(GamePage)가 들고 있어서 돌아갔다 다시 열어도 남는다. 보내고 나서야 비운다.
  * 송신이 끝나면 부모가 작성 모드를 닫는다. 실패하면 쓴 글을 그대로 두고 오류를 알린다.
- * 송신 중에는 돌아가거나 다시 보낼 수 없다. Esc로 돌아간다(한글 조합 중 제외).
+ * 송신 중에는 돌아가거나 다시 보낼 수 없다. 다른 요청(계시 요청 등)이 진행 중이면(busy) 쓰기는 되지만 보낼 수 없다.
+ * Esc로 돌아간다(한글 조합 중 제외). 계시창·확인창이 떠 있으면(modalOpen) Esc는 그 창만 닫는다.
  */
 export default function GuessComposer({
   text,
@@ -20,6 +21,8 @@ export default function GuessComposer({
   costNote,
   finalChance,
   pending,
+  busy,
+  modalOpen,
   error,
   onSubmit,
   onClose,
@@ -29,6 +32,8 @@ export default function GuessComposer({
   costNote: string
   finalChance: boolean
   pending: boolean
+  busy: boolean
+  modalOpen: boolean
   error: string | null
   onSubmit: (text: string) => void
   onClose: () => void
@@ -46,16 +51,16 @@ export default function GuessComposer({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !pending && !e.isComposing) onClose()
+      if (e.key === 'Escape' && !pending && !modalOpen && !e.isComposing) onClose()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [onClose, pending])
+  }, [onClose, pending, modalOpen])
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const value = text.trim()
-    if (!value || pending) return
+    if (!value || pending || busy) return
     onSubmit(value)
   }
 
@@ -97,7 +102,7 @@ export default function GuessComposer({
           <button type="button" className="guess-back" disabled={pending} onClick={onClose}>
             돌아가기
           </button>
-          <button className="guess-send" disabled={!text.trim() || pending}>
+          <button className="guess-send" disabled={!text.trim() || pending || busy}>
             {pending ? '수신 대기' : '추리 송신'}
           </button>
         </div>

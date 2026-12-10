@@ -32,7 +32,9 @@ import com.seaturtle.office.game.ClientIdFilter;
 import com.seaturtle.office.game.Game;
 import com.seaturtle.office.game.GameDtos;
 import com.seaturtle.office.game.GameEndedException;
+import com.seaturtle.office.game.GameNotFoundException;
 import com.seaturtle.office.game.GameService;
+import com.seaturtle.office.game.GameStore;
 import com.seaturtle.office.game.Closeness;
 import com.seaturtle.office.game.GameStatus;
 import com.seaturtle.office.game.Grade;
@@ -124,6 +126,9 @@ class GameFlowTests {
 
 	@Autowired
 	StubJudge judge;
+
+	@Autowired
+	GameStore store;
 
 	@Autowired
 	MockMvc mvc;
@@ -785,6 +790,23 @@ class GameFlowTests {
 		mvc.perform(post("/api/games/" + game.id() + "/give-up")).andExpect(jsonPath("$.questions[0].pinned").value(true));
 		mvc.perform(pin(game, 1, "{\"pinned\":false}")).andExpect(status(409));
 		assertThat(reload(game).questions().getFirst().pinned()).isTrue();
+	}
+
+	@Test
+	void storeChecksGameStateInsideThePinTransaction() {
+		// 서비스의 확인과 저장 사이에 다른 탭이 판을 끝내거나 숨겨도, 저장하는 쪽이 같은 트랜잭션에서 다시 확인한다.
+		var ended = games.start(client, "boys-order").game();
+		games.ask(client, ended.id(), "첫 질문");
+		games.giveUp(client, ended.id());
+		assertThatThrownBy(() -> store.pin(client, ended.id(), 1, true)).isInstanceOf(GameEndedException.class);
+		assertThat(reload(ended).questions().getFirst().pinned()).isFalse();
+
+		var hidden = games.start(client, "one-week").game();
+		games.ask(client, hidden.id(), "첫 질문");
+		games.reset(client, hidden.id());
+		assertThatThrownBy(() -> store.pin(client, hidden.id(), 1, true)).isInstanceOf(GameNotFoundException.class);
+		assertThatThrownBy(() -> store.pin(UUID.randomUUID().toString(), ended.id(), 1, true))
+				.isInstanceOf(GameNotFoundException.class);
 	}
 
 	@Test

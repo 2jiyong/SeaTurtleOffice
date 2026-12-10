@@ -77,6 +77,7 @@ export function ReceiveLog({
   viewAllHints = false,
   showReasons = false,
   onTogglePin,
+  pinning,
   children,
 }: {
   game: GameView
@@ -89,6 +90,8 @@ export function ReceiveLog({
   viewAllHints?: boolean
   showReasons?: boolean
   onTogglePin?: (seq: number, pinned: boolean) => void
+  /** 표시 요청이 진행 중인 질문의 seq(그 ★만 잠시 막는다) */
+  pinning?: Set<number>
   children?: ReactNode
 }) {
   // 보기 전환(전체 / ★ 표시만). 저장하지 않는다.
@@ -151,7 +154,7 @@ export function ReceiveLog({
               return (
                 <li key={`q${e.item.seq}`} className={`entry ${rejected ? 'entry-rejected' : ''} ${isNew ? 'fresh' : ''}`}>
                   <span className="entry-no">{rejected ? '반려' : `Q${e.item.no}`}</span>
-                  <PinMark question={e.item} onToggle={onTogglePin} />
+                  <PinMark question={e.item} onToggle={onTogglePin} busy={pinning?.has(e.item.seq) ?? false} />
                   <p className="entry-text">{e.item.text}</p>
                   <Transmission text={a.say} animate={isNew} className={`ans s-${a.tone}`} />
                   <span className="stamp-note">
@@ -197,7 +200,15 @@ export function ReceiveLog({
 }
 
 /** 질문의 표시(★). onToggle이 있으면 누를 수 있는 버튼, 없으면 표시한 질문에만 ★ 글자. */
-function PinMark({ question, onToggle }: { question: QuestionRecord; onToggle?: (seq: number, pinned: boolean) => void }) {
+function PinMark({
+  question,
+  onToggle,
+  busy,
+}: {
+  question: QuestionRecord
+  onToggle?: (seq: number, pinned: boolean) => void
+  busy: boolean
+}) {
   const pinned = question.pinned ?? false
   if (!onToggle) {
     return pinned ? (
@@ -211,6 +222,7 @@ function PinMark({ question, onToggle }: { question: QuestionRecord; onToggle?: 
       type="button"
       className={`pin ${pinned ? 'on' : ''}`}
       aria-pressed={pinned}
+      disabled={busy}
       aria-label={question.no === null ? '반려 질문 표시' : `Q${question.no} 표시`}
       onClick={() => onToggle(question.seq, !pinned)}
     >

@@ -631,6 +631,32 @@ describe('추리 작성 모드', () => {
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '추리' }))
   })
 
+  it('계시창이나 포기 확인창을 Esc로 닫아도 추리 작성은 그대로다', async () => {
+    const user = userEvent.setup()
+    await openGame({ used: 12, nextHintAt: 20, hints: [{ no: 1, seq: 1, text: '첫 계시', image: null }] })
+    await user.click(screen.getByRole('button', { name: '추리 제출' }))
+    await user.click(screen.getByRole('button', { name: '계시 1' }))
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: '계시 1' })).toBeNull()
+    expect(screen.getByRole('region', { name: '추리 작성' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: '포기하고 진상 보기' }))
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(screen.getByRole('region', { name: '추리 작성' })).toBeTruthy()
+  })
+
+  it('계시를 요청하는 동안에는 추리 송신이 막히고, 글은 계속 쓸 수 있다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.hint).mockImplementation(never)
+    await openGame()
+    await user.click(screen.getByRole('button', { name: '추리 제출' }))
+    await user.type(screen.getByRole('textbox', { name: '추리' }), '쓰는 중')
+    await user.click(screen.getByRole('button', { name: /계시 1 요청/ }))
+    expect((screen.getByRole('button', { name: '추리 송신' }) as HTMLButtonElement).disabled).toBe(true)
+    await user.type(screen.getByRole('textbox', { name: '추리' }), ' 더')
+    expect((screen.getByRole('textbox', { name: '추리' }) as HTMLTextAreaElement).value).toBe('쓰는 중 더')
+  })
+
   it('돌아가기와 Esc로 돌아간다', async () => {
     const user = userEvent.setup()
     await openGame()
@@ -1033,6 +1059,28 @@ describe('질문 표시', () => {
     await act(async () => answer({ ...game, used: 2, questions: [q(1, false), q(2, false, '다음')] }))
     expect(screen.getByRole('button', { name: 'Q1 표시' }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('button', { name: 'Q2 표시' }).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('같은 질문의 표시 요청이 끝나기 전에는 그 ★를 다시 누를 수 없다(다른 ★는 된다)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockImplementation(never)
+    await openGame({ questions: [q(1, false), q(2, false)] })
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    expect((screen.getByRole('button', { name: 'Q1 표시' }) as HTMLButtonElement).disabled).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    expect(api.pin).toHaveBeenCalledTimes(1)
+    await user.click(screen.getByRole('button', { name: 'Q2 표시' }))
+    expect(api.pin).toHaveBeenCalledWith('g1', 2, true)
+  })
+
+  it('판정 응답은 이 화면에서 건드리지 않은 질문의 표시를 서버 값으로 바꾼다(다른 탭의 표시)', async () => {
+    const user = userEvent.setup()
+    let answer: (g: GameView) => void = () => {}
+    vi.mocked(api.ask).mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    await openGame({ questions: [q(1, false)] })
+    await user.type(screen.getByRole('textbox', { name: '질문' }), '다음{Enter}')
+    await act(async () => answer({ ...game, used: 2, questions: [q(1, true), q(2, false, '다음')] }))
+    expect(screen.getByRole('button', { name: 'Q1 표시' }).getAttribute('aria-pressed')).toBe('true')
   })
 
   it('★ 표시만을 켜면 표시한 질문만 보이고 추리는 숨긴다', async () => {

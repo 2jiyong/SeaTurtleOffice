@@ -222,8 +222,7 @@ public class GameService {
 	 * 끝난 판은 GameEndedException. 판정 중이어도 막지 않는다(판의 version을 올리지 않는다).
 	 */
 	public void pin(String clientId, String id, int seq, boolean pinned) {
-		get(clientId, id).requirePlaying();
-		if (!store.pin(id, seq, pinned)) {
+		if (!store.pin(clientId, id, seq, pinned)) {
 			throw new GameNotFoundException("질문");
 		}
 	}

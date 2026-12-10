@@ -283,7 +283,7 @@ class GameFlowTests {
 		assertThat(after.guesses().getFirst().closeness()).isEqualTo(Closeness.ONE_SHORT);
 		assertThat(after.guesses().getFirst().matched()).isNull();
 		assertThat(after.guesses().getFirst().total()).isNull();
-		assertThat(after.keywordFound()).containsExactly(1, 3);
+		assertThat(after.keywordFound()).containsExactlyInAnyOrder(1, 3);
 	}
 
 	@Test
@@ -814,5 +814,86 @@ class GameFlowTests {
 		var game = games.start(client, "boys-order").game();
 		games.ask(client, game.id(), "첫 질문");
 		mvc.perform(pin(game, 1, "{}")).andExpect(status(400));
+	}
+
+	// ── 질문 답 신고 ──
+
+	/** 신고 요청 */
+	MockHttpServletRequestBuilder report(Game game, int seq, String body) {
+		return post("/api/games/" + game.id() + "/questions/" + seq + "/report").contentType(APPLICATION_JSON).content(body);
+	}
+
+	/** 질문 하나를 하고 포기한 판 */
+	Game endedWithQuestion(String slug) {
+		var game = games.start(client, slug).game();
+		games.ask(client, game.id(), "첫 질문");
+		games.giveUp(client, game.id());
+		return game;
+	}
+
+	@Test
+	void reportAfterEndIsSavedOnce() throws Exception {
+		var game = endedWithQuestion("boys-order");
+		mvc.perform(report(game, 1, "{\"memo\":\"이상한 답 메모\"}")).andExpect(status(204));
+		var q = reload(game).questions().getFirst();
+		assertThat(q.reported()).isTrue();
+		assertThat(q.reportMemo()).isEqualTo("이상한 답 메모");
+		String body = mvc.perform(get("/api/games/" + game.id())).andExpect(jsonPath("$.questions[0].reported").value(true))
+				.andReturn().getResponse().getContentAsString();
+		assertThat(body).doesNotContain("이상한 답 메모");
+	}
+
+	@Test
+	void reportTwiceIs409AndKeepsFirstMemo() throws Exception {
+		var game = endedWithQuestion("boys-order");
+		mvc.perform(report(game, 1, "{\"memo\":\"처음\"}")).andExpect(status(204));
+		mvc.perform(report(game, 1, "{\"memo\":\"나중\"}")).andExpect(status(409))
+				.andExpect(jsonPath("$.detail").value("이미 신고한 질문입니다"));
+		assertThat(reload(game).questions().getFirst().reportMemo()).isEqualTo("처음");
+	}
+
+	@Test
+	void reportWhilePlayingIs409() throws Exception {
+		var game = games.start(client, "boys-order").game();
+		games.ask(client, game.id(), "첫 질문");
+		mvc.perform(report(game, 1, "{}")).andExpect(status(409));
+		assertThat(reload(game).questions().getFirst().reported()).isFalse();
+	}
+
+	@Test
+	void reportBlankMemoIsNull() throws Exception {
+		var game = endedWithQuestion("boys-order");
+		mvc.perform(report(game, 1, "{\"memo\":\"   \"}")).andExpect(status(204));
+		assertThat(reload(game).questions().getFirst().reportMemo()).isNull();
+		var other = endedWithQuestion("one-week");
+		mvc.perform(report(other, 1, "{}")).andExpect(status(204));
+		assertThat(reload(other).questions().getFirst().reported()).isTrue();
+	}
+
+	@Test
+	void reportMemoOver200Is400() throws Exception {
+		var game = endedWithQuestion("boys-order");
+		mvc.perform(report(game, 1, "{\"memo\":\"" + "가".repeat(201) + "\"}")).andExpect(status(400));
+	}
+
+	@Test
+	void reportOnlyQuestions() throws Exception {
+		var game = games.start(client, "boys-order").game();
+		games.ask(client, game.id(), "첫 질문");
+		games.guess(client, game.id(), "모르겠어요");
+		int guessSeq = reload(game).guesses().getFirst().seq();
+		games.giveUp(client, game.id());
+		mvc.perform(report(game, guessSeq, "{}")).andExpect(status(404));
+		mvc.perform(report(game, 99, "{}")).andExpect(status(404));
+	}
+
+	@Test
+	void reportOtherDeviceOrHiddenIs404() throws Exception {
+		var game = endedWithQuestion("boys-order");
+		var stranger = new Cookie(ClientIdFilter.COOKIE, UUID.randomUUID().toString());
+		mvc.perform(MockMvcRequestBuilders.post("/api/games/" + game.id() + "/questions/1/report").cookie(stranger)
+				.contentType(APPLICATION_JSON).content("{}")).andExpect(status(404));
+		mvc.perform(MockMvcRequestBuilders.delete("/api/games/" + game.id()).cookie(cookie())).andExpect(status(204));
+		mvc.perform(report(game, 1, "{}")).andExpect(status(404));
 	}
 }

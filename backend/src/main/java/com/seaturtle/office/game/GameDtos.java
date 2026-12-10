@@ -26,6 +26,10 @@ public final class GameDtos {
 	public record QuestionRequest(@NotBlank @Size(max = 200) @Pattern(regexp = NO_NUL, message = MSG_NUL) String text) {
 	}
 
+	/** 질문의 답 신고. 메모는 없어도 된다(최대 200자). */
+	public record ReportRequest(@Size(max = 200) @Pattern(regexp = NO_NUL, message = MSG_NUL) String memo) {
+	}
+
 	/** 질문 표시(★)를 켜거나 끈다. */
 	public record PinRequest(@NotNull Boolean pinned) {
 	}
@@ -112,13 +116,14 @@ public final class GameDtos {
 	 * 화면에 보내는 질문. 반려된 질문은 no가 null이다.
 	 * reason: 판정 근거. 진상이 담겨 있어 끝난 판에만 넣고, 진행 중에는 null이다.
 	 * pinned: 플레이어가 단 표시(★). 진행 중·끝난 판 모두 보낸다.
+	 * reported: 이 질문의 답을 신고했는가. 메모는 보내지 않는다.
 	 */
 	public record QuestionView(Integer no, int seq, String text, Answer answer, String proposition, String reason,
-			boolean pinned) {
+			boolean pinned, boolean reported) {
 
 		static QuestionView of(Game.QuestionRecord q, boolean ended) {
 			return new QuestionView(q.no(), q.seq(), q.text(), q.answer(), q.proposition(), ended ? q.reason() : null,
-					q.pinned());
+					q.pinned(), q.reported());
 		}
 	}
 

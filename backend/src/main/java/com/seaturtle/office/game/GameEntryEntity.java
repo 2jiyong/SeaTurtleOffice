@@ -66,6 +66,14 @@ class GameEntryEntity {
 	/** 플레이어가 질문에 단 표시(★). 질문 줄에만 쓴다. */
 	boolean pinned;
 
+	/** 플레이어가 질문의 답을 신고한 시각(끝난 판에서 한 번만). 신고하지 않았으면 null. */
+	@Column(name = "reported_at")
+	OffsetDateTime reportedAt;
+
+	/** 신고 메모(선택). 화면에는 보내지 않는다. */
+	@Column(name = "report_memo")
+	String reportMemo;
+
 	/** 질문의 명제(화면에 보인다). 반려·예전 기록은 null. */
 	String proposition;
 

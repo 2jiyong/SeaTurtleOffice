@@ -27,9 +27,10 @@ public class Game {
 	 * proposition: 진행자가 읽은 명제(화면에 보인다, 반려·예전 기록은 null).
 	 * reason: 판정 근거. 진상이 담겨 있어 끝난 판에서만 화면에 보낸다(GameDtos.QuestionView).
 	 * pinned: 플레이어가 단 표시(★). 판정·점수와는 상관없고, GameStore.pin으로만 바뀐다.
+	 * reported, reportMemo: 끝난 판에서 플레이어가 답을 신고했는지와 그 메모. GameStore.report로만 바뀐다.
 	 */
 	public record QuestionRecord(Integer no, int seq, String text, Answer answer, String proposition, String reason,
-			boolean pinned) {
+			boolean pinned, boolean reported, String reportMemo) {
 	}
 
 	/** 힌트가 열린 순간의 순번(seq)과 함께 남긴다. 화면은 이 순서대로 질문 사이에 끼워 넣는다. */
@@ -226,7 +227,7 @@ public class Game {
 		boolean rejected = answer.rejected();
 		Integer no = rejected ? null : (int) questions.stream().filter(q -> q.no() != null).count() + 1;
 		String shown = rejected || proposition == null || proposition.isBlank() ? null : proposition.strip();
-		var record = new QuestionRecord(no, ++seq, text, answer, shown, reason, false);
+		var record = new QuestionRecord(no, ++seq, text, answer, shown, reason, false, false, null);
 		questions.add(record);
 		if (!rejected) {
 			used++;

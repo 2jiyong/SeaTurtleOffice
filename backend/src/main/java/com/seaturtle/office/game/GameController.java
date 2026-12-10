@@ -26,6 +26,7 @@ import com.seaturtle.office.game.GameDtos.GuessRequest;
 import com.seaturtle.office.game.GameDtos.MyGame;
 import com.seaturtle.office.game.GameDtos.PinRequest;
 import com.seaturtle.office.game.GameDtos.QuestionRequest;
+import com.seaturtle.office.game.GameDtos.ReportRequest;
 import com.seaturtle.office.game.GameDtos.ScenarioSummary;
 import com.seaturtle.office.game.GameDtos.StartRequest;
 import com.seaturtle.office.judge.Judge;
@@ -131,6 +132,14 @@ public class GameController {
 	public void pin(@RequestAttribute(ClientIdFilter.ATTRIBUTE) String clientId, @PathVariable String id,
 			@PathVariable int seq, @Valid @RequestBody PinRequest request) {
 		games.pin(clientId, id, seq, request.pinned());
+	}
+
+	/** 끝난 판의 질문 답을 신고한다(메모 선택). 한 질문에 한 번만, 진행 중이면 409. */
+	@PostMapping("/games/{id}/questions/{seq}/report")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void report(@RequestAttribute(ClientIdFilter.ATTRIBUTE) String clientId, @PathVariable String id,
+			@PathVariable int seq, @Valid @RequestBody ReportRequest request) {
+		games.report(clientId, id, seq, request.memo());
 	}
 
 	/** 초기화: 이 판과 기록을 지운다. 다시 하려면 POST /games. */

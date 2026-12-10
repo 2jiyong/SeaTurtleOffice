@@ -1140,6 +1140,61 @@ h3 {
   color: var(--radio-text);
 }
 
+/* 질문 표시(★): 번호 칸 아래에 둔다(번호와 같은 칸, 겹치지 않게 아래로 민다) */
+.entry .pin {
+  grid-area: no;
+  align-self: start;
+  justify-self: start;
+  margin-top: 1.35rem;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  color: var(--radio-muted, var(--ink-muted));
+  cursor: pointer;
+}
+
+span.pin {
+  cursor: default;
+}
+
+.entry .pin.on {
+  color: var(--hazard);
+}
+
+button.pin:hover,
+button.pin:focus-visible {
+  color: var(--hazard);
+}
+
+/* 수신 기록 보기 전환: 전체 / ★ 표시만 */
+.log-filter {
+  display: inline-flex;
+  margin-left: auto;
+  border: 1px solid var(--radio-line, var(--paper-rule));
+}
+
+.log-filter button {
+  padding: 3px 10px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.72rem;
+  color: var(--radio-muted, var(--ink-muted));
+  cursor: pointer;
+}
+
+.log-filter button + button {
+  border-left: 1px solid var(--radio-line, var(--paper-rule));
+}
+
+.log-filter button[aria-pressed='true'] {
+  background: var(--radio-line, var(--paper-rule));
+  color: var(--hazard);
+}
+
 .transcript.radio .stamp-note {
   color: var(--radio-muted);
 }

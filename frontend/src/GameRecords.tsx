@@ -63,6 +63,8 @@ export function CaseScreen({ game, label, footer }: { game: GameView; label: str
  * onRequestHint가 없으면 다음 계시 요청 눈금도 잠긴 모양으로 그린다(읽기 전용).
  * viewAllHints면 열지 않은 계시 눈금도 눌러서 볼 수 있다(결과 페이지).
  * showReasons면 질문마다 판정 근거를 보여 준다(결과 페이지. 근거는 끝난 판에만 온다).
+ * onTogglePin이 있으면 질문마다 표시(★) 버튼을 두고, 없으면(결과 페이지) 표시한 질문에 ★만 보인다.
+ * "★ 표시만" 보기는 표시한 질문만 남기고 추리를 숨긴다. 판정 중인 줄은 그대로 둔다(보낸 것이 사라져 보이지 않게).
  */
 export function ReceiveLog({
   game,
@@ -74,6 +76,7 @@ export function ReceiveLog({
   onRequestHint,
   viewAllHints = false,
   showReasons = false,
+  onTogglePin,
   children,
 }: {
   game: GameView
@@ -85,11 +88,15 @@ export function ReceiveLog({
   onRequestHint?: () => void
   viewAllHints?: boolean
   showReasons?: boolean
+  onTogglePin?: (seq: number, pinned: boolean) => void
   children?: ReactNode
 }) {
+  // 보기 전환(전체 / ★ 표시만). 저장하지 않는다.
+  const [onlyPinned, setOnlyPinned] = useState(false)
+  const questions = onlyPinned ? game.questions.filter((q) => q.pinned) : game.questions
   const entries: Entry[] = [
-    ...game.questions.map((item) => ({ kind: 'question' as const, item })),
-    ...game.guesses.map((item) => ({ kind: 'guess' as const, item })),
+    ...questions.map((item) => ({ kind: 'question' as const, item })),
+    ...(onlyPinned ? [] : game.guesses.map((item) => ({ kind: 'guess' as const, item }))),
   ].sort((a, b) => a.item.seq - b.item.seq)
   return (
     <div className="radio-unit">
@@ -110,9 +117,22 @@ export function ReceiveLog({
             </span>
           )}
           <UsageBar game={game} busy={busy} onOpen={onOpenHint} onRequest={onRequestHint} viewAll={viewAllHints} />
+          <div className="log-filter" role="group" aria-label="수신 기록 보기">
+            <button type="button" aria-pressed={!onlyPinned} onClick={() => setOnlyPinned(false)}>
+              전체
+            </button>
+            <button type="button" aria-pressed={onlyPinned} onClick={() => setOnlyPinned(true)}>
+              ★ 표시만
+            </button>
+          </div>
         </div>
         <ol ref={logRef} className="log" aria-live="polite" tabIndex={0} aria-label="수신 기록 목록">
-          {entries.length === 0 && !pending && (
+          {onlyPinned && entries.length === 0 && (
+            <li className="empty">
+              {onTogglePin ? '표시한 질문이 없습니다. 질문 옆 ☆를 눌러 표시하세요.' : '표시한 질문이 없습니다.'}
+            </li>
+          )}
+          {!onlyPinned && entries.length === 0 && !pending && (
             <li className="empty">
               <span className="example">{'//'} 수신 기록 없음</span>
               <br />
@@ -131,6 +151,7 @@ export function ReceiveLog({
               return (
                 <li key={`q${e.item.seq}`} className={`entry ${rejected ? 'entry-rejected' : ''} ${isNew ? 'fresh' : ''}`}>
                   <span className="entry-no">{rejected ? '반려' : `Q${e.item.no}`}</span>
+                  <PinMark question={e.item} onToggle={onTogglePin} />
                   <p className="entry-text">{e.item.text}</p>
                   <Transmission text={a.say} animate={isNew} className={`ans s-${a.tone}`} />
                   <span className="stamp-note">
@@ -172,6 +193,29 @@ export function ReceiveLog({
       </div>
       {children}
     </div>
+  )
+}
+
+/** 질문의 표시(★). onToggle이 있으면 누를 수 있는 버튼, 없으면 표시한 질문에만 ★ 글자. */
+function PinMark({ question, onToggle }: { question: QuestionRecord; onToggle?: (seq: number, pinned: boolean) => void }) {
+  const pinned = question.pinned ?? false
+  if (!onToggle) {
+    return pinned ? (
+      <span className="pin on" role="img" aria-label="표시한 질문">
+        ★
+      </span>
+    ) : null
+  }
+  return (
+    <button
+      type="button"
+      className={`pin ${pinned ? 'on' : ''}`}
+      aria-pressed={pinned}
+      aria-label={question.no === null ? '반려 질문 표시' : `Q${question.no} 표시`}
+      onClick={() => onToggle(question.seq, !pinned)}
+    >
+      {pinned ? '★' : '☆'}
+    </button>
   )
 }
 

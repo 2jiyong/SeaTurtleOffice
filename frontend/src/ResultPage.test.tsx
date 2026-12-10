@@ -164,6 +164,26 @@ describe('결과 페이지 탭', () => {
     expect(screen.queryByText('판정 근거')).toBeNull()
   })
 
+  it('기록 탭은 표시한 질문에 ★를 보여 주지만 바꿀 수는 없다', async () => {
+    await openResult({ questions: [{ no: 1, seq: 1, text: '첫 질문', answer: 'YES', pinned: true }] })
+    await userEvent.click(await screen.findByRole('tab', { name: '기록' }))
+    expect(screen.queryByRole('button', { name: /표시$/ })).toBeNull()
+    expect(screen.getByRole('img', { name: '표시한 질문' })).toBeTruthy()
+  })
+
+  it('기록 탭에서도 ★ 표시만으로 거를 수 있다', async () => {
+    await openResult({
+      questions: [
+        { no: 1, seq: 1, text: '첫 질문', answer: 'YES', pinned: true },
+        { no: 2, seq: 2, text: '둘째 질문', answer: 'NO', pinned: false },
+      ],
+    })
+    await userEvent.click(await screen.findByRole('tab', { name: '기록' }))
+    await userEvent.click(screen.getByRole('button', { name: '★ 표시만' }))
+    expect(screen.getByText('첫 질문')).toBeTruthy()
+    expect(screen.queryByText('둘째 질문')).toBeNull()
+  })
+
   it('기록 탭에서 열린 계시를 다시 본다', async () => {
     await openResult()
     await userEvent.click(await screen.findByRole('tab', { name: '기록' }))

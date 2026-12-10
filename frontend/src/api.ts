@@ -38,6 +38,8 @@ export interface QuestionRecord {
   proposition?: string | null
   /** 판정 근거. 진상이 담겨 있어 끝난 판에만 온다(진행 중·예전 기록은 null) */
   reason?: string | null
+  /** 플레이어가 단 표시(★). 예전 응답에는 없을 수 있다(없으면 꺼진 것으로 본다) */
+  pinned?: boolean
 }
 
 export interface HintRecord {
@@ -153,7 +155,7 @@ export const BUDGET_EXHAUSTED = 'budget-exhausted'
  */
 export const REQUEST_TIMEOUT_MS = 30_000
 
-async function request<T>(path: string, body?: unknown, method?: 'DELETE'): Promise<T> {
+async function request<T>(path: string, body?: unknown, method?: 'DELETE' | 'PUT'): Promise<T> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   let res: Response
@@ -185,7 +187,7 @@ async function request<T>(path: string, body?: unknown, method?: 'DELETE'): Prom
     if (res.status === 429 && reason === 'budget') window.dispatchEvent(new Event(BUDGET_EXHAUSTED))
     throw new ApiError(message, res.status, reason)
   }
-  // 초기화(DELETE)는 본문 없이 204로 답한다.
+  // 초기화(DELETE)와 질문 표시(PUT)는 본문 없이 204로 답한다.
   if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
 }
@@ -211,6 +213,9 @@ export const api = {
   guess: (id: string, text: string) => request<GameView>(`/games/${id}/guesses`, { text }),
   hint: (id: string) => request<GameView>(`/games/${id}/hints`, {}),
   giveUp: (id: string) => request<GameView>(`/games/${id}/give-up`, {}),
+  /** 질문 표시(★)를 켜거나 끈다. 판정·점수와는 상관없다 */
+  pin: (id: string, seq: number, pinned: boolean) =>
+    request<void>(`/games/${id}/questions/${seq}/pin`, { pinned }, 'PUT'),
 }
 
 /** 진행자의 말(say)과 그 아래 안내 문장(note). 서버는 코드만 보내고, 문장은 여기에만 둔다. */

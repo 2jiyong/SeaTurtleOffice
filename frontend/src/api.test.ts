@@ -80,3 +80,14 @@ describe('사용량 한도(429)', () => {
     expect(heard).not.toHaveBeenCalled()
   })
 })
+
+describe('질문 표시 요청', () => {
+  it('PUT으로 표시 값을 보내고 204면 본문 없이 끝난다', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(api.pin('g1', 3, true)).resolves.toBeUndefined()
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/games/g1/questions/3/pin')
+    expect(fetchMock.mock.calls[0][1].method).toBe('PUT')
+    expect(fetchMock.mock.calls[0][1].body).toBe('{"pinned":true}')
+  })
+})

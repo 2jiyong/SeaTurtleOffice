@@ -104,7 +104,7 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
       returnFocus.current = document.activeElement as HTMLElement | null
       setOpenHint(next.hints.length - 1)
     }
-    setGame(next)
+    setGame((prev) => keepPins(next, prev))
   }
 
   // 409: 다른 창에서 판이 바뀌었거나 이미 끝났다. 안내는 그대로 두고 최신 상태로 다시 불러온다.
@@ -167,6 +167,20 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
     }
   }
 
+  // 질문 표시(★): 화면을 바로 바꾸고 서버에 보낸다. 실패하면 되돌린다. 판정 중이어도 막지 않는다.
+  const setPinned = (seq: number, pinned: boolean) =>
+    setGame((g) => g && { ...g, questions: g.questions.map((q) => (q.seq === seq ? { ...q, pinned } : q)) })
+  const togglePin = async (seq: number, pinned: boolean) => {
+    setPinned(seq, pinned)
+    try {
+      await api.pin(game.id, seq, pinned)
+    } catch (err) {
+      setPinned(seq, !pinned)
+      setError((err as Error).message)
+      reloadIfStale(err)
+    }
+  }
+
   const act = async (fn: () => Promise<GameView>) => {
     if (busy) return
     unlockAudio()
@@ -221,6 +235,7 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
             setOpenHint(i)
           }}
           onRequestHint={() => act(() => api.hint(game.id))}
+          onTogglePin={togglePin}
         >
         {playing && (
           <form className="composer" onSubmit={submit}>
@@ -313,6 +328,16 @@ export default function GamePage({ gameId, onExit, onEnded }: { gameId: string; 
       )}
     </section>
   )
+}
+
+/**
+ * 응답으로 받은 판에, 화면에 이미 있던 질문의 표시(★)를 남긴다. 판정 응답은 요청을 받은 순간의 판이라
+ * 판정 중에 누른 표시가 빠져 있다. 표시는 이 화면에서만 바뀌므로(서버도 그 줄을 덮어쓰지 않는다) 화면 값을 믿는다.
+ */
+function keepPins(next: GameView, prev: GameView | null): GameView {
+  if (!prev) return next
+  const pins = new Map(prev.questions.map((q) => [q.seq, q.pinned]))
+  return { ...next, questions: next.questions.map((q) => (pins.has(q.seq) ? { ...q, pinned: pins.get(q.seq) } : q)) }
 }
 
 /**

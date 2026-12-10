@@ -9,7 +9,7 @@ vi.mock('./api.ts', async (importActual) => {
   const actual = await importActual<typeof import('./api.ts')>()
   return {
     ...actual,
-    api: { game: vi.fn(), ask: vi.fn(), guess: vi.fn(), hint: vi.fn(), giveUp: vi.fn() },
+    api: { game: vi.fn(), ask: vi.fn(), guess: vi.fn(), hint: vi.fn(), giveUp: vi.fn(), pin: vi.fn() },
   }
 })
 const { api } = await import('./api.ts')
@@ -953,5 +953,104 @@ describe('소리', () => {
     await vi.waitFor(() => expect(sound.playEnd).toHaveBeenCalledWith('SOLVED'))
     expect(sound.playGuess).not.toHaveBeenCalled()
     expect(sound.playAnswer).not.toHaveBeenCalled()
+  })
+})
+
+describe('질문 표시', () => {
+  const q = (seq: number, pinned: boolean, text = `질문${seq}`) => ({ no: seq, seq, text, answer: 'YES' as const, pinned })
+
+  it('질문마다 표시 버튼이 있고, 누르면 바로 켜지고 서버에 보낸다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockResolvedValue(undefined)
+    await openGame({ questions: [q(1, false)] })
+    const button = screen.getByRole('button', { name: 'Q1 표시' })
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+    await user.click(button)
+    expect(screen.getByRole('button', { name: 'Q1 표시' }).getAttribute('aria-pressed')).toBe('true')
+    expect(api.pin).toHaveBeenCalledWith('g1', 1, true)
+  })
+
+  it('표시한 질문을 다시 누르면 끈다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockResolvedValue(undefined)
+    await openGame({ questions: [q(1, true)] })
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    expect(api.pin).toHaveBeenCalledWith('g1', 1, false)
+    expect(screen.getByRole('button', { name: 'Q1 표시' }).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('반려된 질문에도 표시 버튼이 있다', async () => {
+    await openGame({ questions: [{ no: null, seq: 1, text: '반려', answer: 'INVALID_FORM' }] })
+    expect(screen.getByRole('button', { name: '반려 질문 표시' })).toBeTruthy()
+  })
+
+  it('표시 요청이 실패하면 되돌리고 오류를 보여 준다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockRejectedValue(new ApiError('표시를 바꾸지 못했습니다', 500))
+    await openGame({ questions: [q(1, false)] })
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    expect(await screen.findByText('표시를 바꾸지 못했습니다')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Q1 표시' }).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('질문 판정 중에도 표시할 수 있다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockResolvedValue(undefined)
+    vi.mocked(api.ask).mockImplementation(never)
+    await openGame({ questions: [q(1, false)] })
+    await user.type(screen.getByRole('textbox', { name: '질문' }), '다음{Enter}')
+    const button = screen.getByRole('button', { name: 'Q1 표시' }) as HTMLButtonElement
+    expect(button.disabled).toBe(false)
+    await user.click(button)
+    expect(api.pin).toHaveBeenCalledWith('g1', 1, true)
+  })
+
+  it('판정 중에 단 표시는 판정 응답이 와도 남는다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.pin).mockResolvedValue(undefined)
+    let answer: (g: GameView) => void = () => {}
+    vi.mocked(api.ask).mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    await openGame({ questions: [q(1, false)] })
+    await user.type(screen.getByRole('textbox', { name: '질문' }), '다음{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Q1 표시' }))
+    // 판정 응답은 표시를 누르기 전에 읽은 판이라 Q1이 꺼진 채로 온다.
+    await act(async () => answer({ ...game, used: 2, questions: [q(1, false), q(2, false, '다음')] }))
+    expect(screen.getByRole('button', { name: 'Q1 표시' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Q2 표시' }).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('★ 표시만을 켜면 표시한 질문만 보이고 추리는 숨긴다', async () => {
+    const user = userEvent.setup()
+    await openGame({
+      questions: [q(1, true, '표시한 질문'), q(2, false, '그냥 질문')],
+      guesses: [{ seq: 3, text: '내 추리', correct: false, closeness: 'FAR' }],
+    })
+    const all = screen.getByRole('button', { name: '전체' })
+    const pinnedOnly = screen.getByRole('button', { name: '★ 표시만' })
+    expect(all.getAttribute('aria-pressed')).toBe('true')
+    await user.click(pinnedOnly)
+    expect(pinnedOnly.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByText('표시한 질문')).toBeTruthy()
+    expect(screen.queryByText('그냥 질문')).toBeNull()
+    expect(document.querySelector('.entry-guess')).toBeNull()
+    await user.click(all)
+    expect(screen.getByText('그냥 질문')).toBeTruthy()
+    expect(document.querySelector('.entry-guess')).not.toBeNull()
+  })
+
+  it('표시한 질문이 없으면 표시만 보기에서 안내한다', async () => {
+    const user = userEvent.setup()
+    await openGame({ questions: [q(1, false)] })
+    await user.click(screen.getByRole('button', { name: '★ 표시만' }))
+    expect(screen.getByText('표시한 질문이 없습니다. 질문 옆 ☆를 눌러 표시하세요.')).toBeTruthy()
+  })
+
+  it('표시만 보기에서도 판정 중인 질문은 보인다', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.ask).mockImplementation(never)
+    await openGame({ questions: [q(1, true)] })
+    await user.click(screen.getByRole('button', { name: '★ 표시만' }))
+    await user.type(screen.getByRole('textbox', { name: '질문' }), '방금 보낸 질문{Enter}')
+    expect(screen.getByText('방금 보낸 질문')).toBeTruthy()
   })
 })

@@ -66,3 +66,40 @@ describe('목소리 파일 받기', () => {
     await vi.waitFor(() => expect(FakeAudioContext.last!.decodeAudioData).toHaveBeenCalledTimes(9))
   })
 })
+
+describe('목소리 켜고 끄기', () => {
+  afterEach(() => localStorage.removeItem('voice-off'))
+
+  it('처음에는 목소리가 켜져 있다', async () => {
+    const sound = await import('./sound.ts')
+    expect(sound.isVoiceOn()).toBe(true)
+  })
+
+  it('목소리를 끄면 이 기기에 남고, 다시 열어도 목소리 파일을 받지 않는다', async () => {
+    const first = await import('./sound.ts')
+    first.setVoiceOn(false)
+    expect(localStorage.getItem('voice-off')).toBe('1')
+    vi.resetModules()
+    const sound = await import('./sound.ts')
+    expect(sound.isVoiceOn()).toBe(false)
+    sound.unlockAudio()
+    sound.preloadVoices()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('다시 켜면 그때 목소리 파일을 받는다', async () => {
+    localStorage.setItem('voice-off', '1')
+    const sound = await import('./sound.ts')
+    sound.setVoiceOn(true)
+    expect(localStorage.getItem('voice-off')).toBe('0')
+    expect(fetchMock).toHaveBeenCalledTimes(9)
+  })
+
+  it('목소리를 바꾸면 구독한 화면에 알린다', async () => {
+    const sound = await import('./sound.ts')
+    const listener = vi.fn()
+    sound.subscribeVoice(listener)
+    sound.setVoiceOn(false)
+    expect(listener).toHaveBeenCalled()
+  })
+})

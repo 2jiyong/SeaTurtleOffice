@@ -91,3 +91,14 @@ describe('질문 표시 요청', () => {
     expect(fetchMock.mock.calls[0][1].body).toBe('{"pinned":true}')
   })
 })
+
+describe('신고 요청', () => {
+  it('POST로 메모를 보내고 204면 본문 없이 끝난다', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(api.report('g1', 3, '이상함')).resolves.toBeUndefined()
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/games/g1/questions/3/report')
+    expect(fetchMock.mock.calls[0][1].method).toBe('POST')
+    expect(fetchMock.mock.calls[0][1].body).toBe('{"memo":"이상함"}')
+  })
+})

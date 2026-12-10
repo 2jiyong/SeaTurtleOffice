@@ -258,6 +258,10 @@ export default function ResultPage({
                 }}
                 viewAllHints
                 showReasons
+                onReport={async (seq, memo) => {
+                  await api.report(game.id, seq, memo)
+                  setGame((g) => g && { ...g, questions: g.questions.map((q) => (q.seq === seq ? { ...q, reported: true } : q)) })
+                }}
               />
             </div>
           </div>

@@ -357,6 +357,28 @@ describe('답 신고', () => {
     expect(screen.getAllByRole('textbox', { name: '신고 메모' })).toHaveLength(1)
   })
 
+  it('앞의 신고가 늦게 끝나도 지금 쓰고 있는 다른 질문의 메모 칸은 닫지 않는다', async () => {
+    let finish: () => void = () => {}
+    vi.mocked(api.report).mockImplementationOnce(() => new Promise<void>((r) => (finish = r)))
+    await openRecords()
+    const [first, second] = screen.getAllByRole('button', { name: '신고' })
+    await userEvent.click(first)
+    await userEvent.click(screen.getByRole('button', { name: '신고 보내기' }))
+    await userEvent.click(second)
+    await userEvent.type(screen.getByRole('textbox', { name: '신고 메모' }), '둘째 메모')
+    finish()
+    await screen.findByText('신고됨')
+    expect((screen.getByRole('textbox', { name: '신고 메모' }) as HTMLTextAreaElement).value).toBe('둘째 메모')
+  })
+
+  it('네트워크 오류는 한국어로 다시 시도하라고 알린다', async () => {
+    vi.mocked(api.report).mockRejectedValue(new TypeError('Failed to fetch'))
+    await openRecords()
+    await userEvent.click(screen.getAllByRole('button', { name: '신고' })[0])
+    await userEvent.click(screen.getByRole('button', { name: '신고 보내기' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('신고를 보내지 못했습니다. 다시 시도해 주세요.')
+  })
+
   it('취소로 닫는다', async () => {
     await openRecords()
     await userEvent.click(screen.getAllByRole('button', { name: '신고' })[0])

@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode, type RefObject } from 'react'
-import { answerText, askedCount, propositionLine, type Closeness, type GameView, type GuessRecord, type QuestionRecord } from './api.ts'
+import { answerText, ApiError, askedCount, propositionLine, type Closeness, type GameView, type GuessRecord, type QuestionRecord } from './api.ts'
 import Risk from './Risk.tsx'
 import Transmission from './Transmission.tsx'
 import WatcherEye from './WatcherEye.tsx'
@@ -180,8 +180,10 @@ export function ReceiveLog({
                       ) : reporting === e.item.seq ? (
                         <ReportForm
                           onSubmit={async (memo) => {
-                            await onReport(e.item.seq, memo)
-                            setReporting(null)
+                            const seq = e.item.seq
+                            await onReport(seq, memo)
+                            // 기다리는 사이 다른 질문의 칸을 열었으면 그 칸은 그대로 둔다.
+                            setReporting((open) => (open === seq ? null : open))
                           }}
                           onCancel={() => setReporting(null)}
                         />
@@ -237,7 +239,7 @@ function ReportForm({ onSubmit, onCancel }: { onSubmit: (memo: string) => Promis
     try {
       await onSubmit(memo.trim())
     } catch (err) {
-      setError((err as Error).message)
+      setError(err instanceof ApiError ? err.message : '신고를 보내지 못했습니다. 다시 시도해 주세요.')
       setSending(false)
     }
   }

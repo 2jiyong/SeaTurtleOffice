@@ -52,13 +52,15 @@ def fetch(local):
     return json.loads(result.stdout)
 
 
-def titles():
+def titles(root=ROOT):
+    """사건 제목. 신고 뒤 예비·초안으로 옮긴 사건도 읽고, 같은 이름이면 공개 사건의 제목을 쓴다."""
     found = {}
-    for path in (ROOT / "scenarios").glob("*.md"):
-        for line in path.read_text(encoding="utf-8").splitlines()[:10]:
-            if line.startswith("title: "):
-                found[path.stem] = line[7:].strip()
-                break
+    for folder in ("", "reserve", "drafts"):
+        for path in sorted((root / "scenarios" / folder).glob("*.md")):
+            for line in path.read_text(encoding="utf-8").splitlines()[:10]:
+                if line.startswith("title: "):
+                    found.setdefault(path.stem, line[7:].strip())
+                    break
     return found
 
 

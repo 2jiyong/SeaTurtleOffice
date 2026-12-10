@@ -40,5 +40,18 @@ class RenderTest(unittest.TestCase):
         self.assertIn("아니오", self.render(ROW))
 
 
+class TitlesTest(unittest.TestCase):
+    def test_reads_reserve_and_drafts_but_public_title_wins(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root) / "scenarios"
+            for folder, slug, title in [("", "a", "공개 제목"), ("reserve", "a", "예비 제목"),
+                                        ("reserve", "b", "예비로 옮긴 사건"), ("drafts", "c", "초안 사건")]:
+                (base / folder).mkdir(parents=True, exist_ok=True)
+                (base / folder / f"{slug}.md").write_text(f"---\ntitle: {title}\n---\n", encoding="utf-8")
+            names = view.titles(Path(root))
+        self.assertEqual(names, {"a": "공개 제목", "b": "예비로 옮긴 사건", "c": "초안 사건"})
+
+
 if __name__ == "__main__":
     unittest.main()

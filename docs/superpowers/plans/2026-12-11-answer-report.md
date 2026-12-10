@@ -1,6 +1,6 @@
 # 이상한 답변 신고 구현 계획
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **실행하는 에이전트에게:** 작업별로 이 계획을 구현할 때 `superpowers:subagent-driven-development`(권장) 또는 `superpowers:executing-plans`를 쓴다. 단계는 체크박스(`- [ ]`)로 진행을 표시한다.
 
 **목표:** 결과 화면에서 질문의 답을 신고(선택 메모)하고, 운영 서버의 신고를 `tools/신고 보기.command`로 모아 본다.
 
@@ -78,7 +78,7 @@
 **인터페이스:** `fetch(local: bool) -> dict`, `render(report: dict) -> str`. 보고서 모양 `{"as_of": "YYYY-MM-DD HH:MM:SS", "reports": [[reported_time, slug, game8, hidden, question, answer, proposition, reason, memo], ...]}`.
 
 - [ ] **1단계: 실패하는 테스트** — `render`가 (a) 메모·근거·질문을 HTML 이스케이프한다(`<script>` → `&lt;script&gt;`), (b) 메모 없음은 "메모 없음", (c) 초기화된 판은 "초기화된 판" 표시, (d) 건수 "전체 N건".
-- [ ] **2단계:** `python3 -I -m unittest tools/test_report_view.py` → FAIL(파일 없음)
+- [ ] **2단계:** `python3 -I tools/test_report_view.py` → FAIL(파일 없음)
 - [ ] **3단계: 구현** — `오늘 질문 보기.command`의 ssh·psql·임시파일·`open` 방식을 따른다. SQL은 `reported_at is not null` 최신순, 읽기 전용 트랜잭션, 한국 시간. `--local`이면 `docker exec -i sea-turtle-office-postgres-1 psql …`. 출력 `.local-reports/신고된 질문.html`.
 - [ ] **4단계:** 테스트 통과 + `--local`로 실제 로컬 신고 1건이 보이는지 확인(브라우저 결과 화면에서 시험용 판 신고)
 - [ ] **5단계: 커밋** "신고된 질문을 모아 보는 도구"

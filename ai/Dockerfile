@@ -11,4 +11,5 @@ RUN useradd --system --uid 10001 app
 USER app
 EXPOSE 8000
 # 접속 로그는 끈다. 요청마다 백엔드 접속 로그와 판정 로그(요청 ID 포함)가 이미 남는다.
-CMD ["/app/.venv/bin/uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+# SIGTERM 뒤 진행 중 판정을 최대 35초 끝내고 꺼진다(compose stop_grace_period 40초보다 짧게).
+CMD ["/app/.venv/bin/uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--timeout-graceful-shutdown", "35"]

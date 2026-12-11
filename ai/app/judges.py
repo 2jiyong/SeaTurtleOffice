@@ -1,5 +1,6 @@
 """LLM 판정기. 공급자를 바꾸려면 Judge를 구현하고 make_judge에 등록한다."""
 
+import asyncio
 import json
 import logging
 import time
@@ -56,7 +57,12 @@ class FakeJudge:
     name = "가짜 판정기"
     fake = True
 
+    def __init__(self, delay_ms: int = 0):
+        self.delay_ms = delay_ms
+
     async def complete(self, prompt: Prompt) -> Completion:
+        if self.delay_ms > 0:
+            await asyncio.sleep(self.delay_ms / 1000)
         if prompt.schema_name == "question_judgement":
             return Completion({"proposition": "", "reason": "가짜 판정기", "answer": "IRRELEVANT_UNRELATED"}, "fake", 0)
         if prompt.schema_name == "guess_judgement":
@@ -152,5 +158,5 @@ def make_judge(settings: Settings) -> Judge:
         return OpenAiJudge(settings)
     if provider == "fake":
         log.warning("LLM: 가짜 판정기를 씁니다. 모든 질문에 '상관없음'으로 답합니다.")
-        return FakeJudge()
+        return FakeJudge(settings.fake_judge_delay_ms)
     raise RuntimeError(f"알 수 없는 LLM_PROVIDER: {settings.llm_provider}")

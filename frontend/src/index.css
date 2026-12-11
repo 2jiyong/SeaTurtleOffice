@@ -3443,6 +3443,25 @@ button.pin:focus-visible {
   cursor: default;
 }
 
+/* 그림 없는 계시: 화살표가 문장 위에 겹치지 않게 양옆 여백에 두고, 문장은 그만큼 안쪽으로 들인다 */
+.revelation-stage:not(:has(.revelation-image)):has(.revelation-step) .revelation-text {
+  margin-inline: 52px;
+}
+
+.revelation-stage:not(:has(.revelation-image)) .revelation-step {
+  top: 0;
+  height: 100%;
+  background: none;
+}
+
+.revelation-stage:not(:has(.revelation-image)) .revelation-step.prev {
+  left: 6px;
+}
+
+.revelation-stage:not(:has(.revelation-image)) .revelation-step.next {
+  right: 6px;
+}
+
 /* 사건 파일의 정답 조건: 핵심 개수 */
 .case-counts {
   display: flex;

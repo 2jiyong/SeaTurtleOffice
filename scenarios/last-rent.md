@@ -1,7 +1,7 @@
 ---
 id: scenario.last-rent
 title: 마지막 월세
-difficulty: normal
+difficulty: easy
 era: [all]
 works: [ruina, limbus]
 uses: [syndicate.sweepers, syndicate.sweepers.night, concept.night-in-backstreets, concept.taboo.city-taboos.night]

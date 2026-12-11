@@ -1,7 +1,7 @@
 ---
 id: scenario.one-week
 title: 일주일 연수
-difficulty: normal
+difficulty: easy
 era: [all]
 works: [ruina, limbus]
 uses: [wing.r-corp.hatchery, wing.r-corp, wing.r-corp.fourth-pack, wing.t-corp, concept.taboo.city-taboos.clone, concept.feather]

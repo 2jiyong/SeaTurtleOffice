@@ -1,7 +1,7 @@
 ---
 id: scenario.what-the-master-burned
 title: 한 장뿐인 설계도
-difficulty: hard
+difficulty: normal
 era: [all]
 works: [limbus]
 uses: [technology.concept-incinerator, concept.workshop]

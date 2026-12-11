@@ -37,9 +37,13 @@ if ! wait_ready "$PREV"; then
 	stop_color "$PREV"
 	exit 1
 fi
-extract_web "$PREV_VERSION"
+if ! extract_web "$PREV_VERSION"; then
+	echo "직전 버전의 화면 파일을 준비하지 못해 멈춥니다. 운영 중인 ${LIVE}는 그대로입니다." >&2
+	stop_color "$PREV"
+	exit 1
+fi
 write_live "$PREV" "$PREV_VERSION"
-if ! apply_caddy; then
+if ! apply_caddy "$PREV" keep; then
 	echo "Caddy 전환이 실패했습니다. 운영 중인 ${LIVE}로 되돌립니다." >&2
 	recover_caddy "$LIVE" "$(state_get "$(upper "$LIVE")_VERSION")" "$CADDY_TAG"
 	stop_color "$PREV"

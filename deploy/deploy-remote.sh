@@ -19,6 +19,9 @@ detached() { # 서버 스크립트
 	set -eu
 	cd $REMOTE_DIR
 	mkdir -p .deploy/logs
+	# 진행 중인 배포가 있으면 여기서 멈춘다(그 배포가 쓰는 파일을 git pull이 바꾸지 않게). 잠금은 pid를 가리키는 링크다.
+	p=\$(readlink .deploy/lock 2> /dev/null || true)
+	if [ -n "\$p" ] && kill -0 "\$p" 2> /dev/null; then echo "배포가 이미 진행 중입니다(pid \$p)." >&2; exit 1; fi
 	# 실행마다 다른 이름(같은 초에 두 번 실행해도 서로의 기록·종료 코드를 덮지 않게)
 	log=\$(mktemp .deploy/logs/\$(date +%Y%m%d-%H%M%S)-$action-XXXXXX)
 	nohup bash -c '$1; echo "EXIT=\$?"' > "\$log" 2>&1 < /dev/null &

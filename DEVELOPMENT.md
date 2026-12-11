@@ -414,7 +414,7 @@ CPU 크레딧 잔량 직접 보기(내 컴퓨터): `aws cloudwatch get-metric-st
 
 ### 이미지 보안 갱신
 
-앱 이미지는 CI가 빌드할 때마다 베이스 이미지(JDK, Python, Node)의 최신판을 받는다(`pull: true`). 그래서 보안 패치는 다음 배포에 함께 들어간다. 오래 배포하지 않았으면 Actions에서 main의 CI를 다시 돌린 뒤 배포한다. Postgres·Umami는 서버에서 `dc pull postgres umami && dc up -d postgres umami`(잠깐 끊긴다). Caddy·플러그인·Umami는 버전이 고정돼 있어 올릴 때 파일을 고친다.
+앱 이미지는 CI가 빌드할 때마다 베이스 이미지(JDK, Python, Node)의 최신판을 받는다(`pull: true`). 그래서 보안 패치는 다음 배포에 함께 들어간다. 오래 배포하지 않았으면 빈 커밋(`git commit --allow-empty -m "베이스 이미지 갱신"`)을 main에 올려 새 이미지를 만든 뒤 배포한다(같은 커밋의 CI를 다시 돌리면 태그가 같아 배포 스크립트가 "이미 운영 중"으로 본다). Postgres·Umami는 서버에서 `dc pull postgres umami && dc up -d postgres umami`(잠깐 끊긴다). Caddy·플러그인·Umami는 버전이 고정돼 있어 올릴 때 파일을 고친다.
 
 ### SSH가 안 될 때
 

@@ -118,22 +118,26 @@ wait_ready() { # 색
 
 # web 이미지에서 화면 파일을 꺼낸다. 해시 붙은 assets는 모든 버전 것을 한 폴더에 모은다(옛 화면을 연 사용자용).
 # 같은 태그를 CI가 다시 만들었을 수 있어, 꺼낸 이미지 ID(.image-id)가 다르면 다시 꺼낸다.
+# 이미지가 정리돼 없어도(되돌리기) 꺼내 둔 폴더가 있으면 그것을 쓴다. 실패하면 1을 돌려준다(set -e에 기대지 않는다).
 extract_web() { # 버전
-	local dir=$STATE_DIR/web/releases/$1 tmp cid image_id old
-	image_id=$(docker image inspect -f '{{.Id}}' "$IMAGE_PREFIX-web:$1")
-	if [[ ! -d $dir || $(cat "$dir/.image-id" 2> /dev/null) != "$image_id" ]]; then
+	local dir=$STATE_DIR/web/releases/$1 tmp cid image_id old ok=0
+	image_id=$(docker image inspect -f '{{.Id}}' "$IMAGE_PREFIX-web:$1" 2> /dev/null || true)
+	if [[ -z $image_id ]]; then
+		[[ -d $dir ]] || { echo "화면 이미지도, 꺼내 둔 화면 파일도 없습니다: $1" >&2; return 1; }
+	elif [[ ! -d $dir || $(cat "$dir/.image-id" 2> /dev/null) != "$image_id" ]]; then
 		tmp=$STATE_DIR/web/releases/.tmp-$1
 		rm -rf "$tmp"
-		mkdir -p "$tmp"
-		cid=$(docker create "$IMAGE_PREFIX-web:$1")
-		docker cp -q "$cid:/web/." "$tmp"
-		docker rm "$cid" > /dev/null
-		echo "$image_id" > "$tmp/.image-id"
+		mkdir -p "$tmp" || return 1
+		cid=$(docker create "$IMAGE_PREFIX-web:$1") || return 1
+		docker cp -q "$cid:/web/." "$tmp" && ok=1
+		docker rm "$cid" > /dev/null || true
+		[[ $ok == 1 ]] || { echo "화면 파일을 꺼내지 못했습니다: $1" >&2; rm -rf "$tmp"; return 1; }
+		echo "$image_id" > "$tmp/.image-id" || return 1
 		if [[ -d $dir ]]; then old=$STATE_DIR/web/releases/.old-$1; rm -rf "$old"; mv "$dir" "$old"; fi
-		mv "$tmp" "$dir"
+		mv "$tmp" "$dir" || return 1
 		rm -rf "${old:-}"
 	fi
-	[[ -d $dir/assets ]] && cp -R "$dir/assets/." "$STATE_DIR/web/assets/"
+	if [[ -d $dir/assets ]]; then cp -R "$dir/assets/." "$STATE_DIR/web/assets/" || return 1; fi
 	touch_assets "$1"
 }
 
@@ -191,10 +195,16 @@ restore_caddy_conf() {
 
 # 새 설정을 반영한다. 먼저 새 이미지로 설정 전체를 검사한다(틀리면 아무것도 바꾸지 않는다).
 # Caddy 컨테이너의 compose 설정(이미지 포함)이 그대로면 reload(끊김 없음), 바뀌었으면 새로 만든다(잠깐 끊김).
-# 새로 만든 뒤 Caddy가 살아 있지 않으면 실패를 돌려준다(부르는 쪽이 직전 설정·이미지로 되살린다).
-apply_caddy() {
-	local id running want have i
-	stage_caddy_conf
+# 끝나면 Caddy가 실제로 목표 색으로 넘기는지 확인한다. 아니면 실패를 돌려준다(부르는 쪽이 직전 설정·이미지로 되살린다).
+# keep: 저장소 설정을 옮기지 않고 마지막으로 성공한 설정을 그대로 쓴다(되돌리기. 실패한 배포의 Caddyfile이 남아 있어도 된다).
+apply_caddy() { # 목표색 [keep]
+	local target=$1 id running want have i
+	if [[ ${2:-} == keep ]]; then
+		mkdir -p "$STATE_DIR/caddy-prev"
+		cp "$STATE_DIR"/caddy/* "$STATE_DIR/caddy-prev/" 2> /dev/null || true
+	else
+		stage_caddy_conf
+	fi
 	if ! compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/conf/Caddyfile --adapter caddyfile \
 		> "$STATE_DIR/caddy-validate.log" 2>&1; then
 		echo "새 Caddy 설정 검사에 실패했습니다(전체: $STATE_DIR/caddy-validate.log):" >&2
@@ -210,17 +220,25 @@ apply_caddy() {
 	fi
 	if [[ -n $id && ${running:-} == true && ${have:-} == "$want" ]]; then
 		compose exec -T caddy caddy reload --config /etc/caddy/conf/Caddyfile --adapter caddyfile || { restore_caddy_conf; return 1; }
-		return 0
+	else
+		echo "Caddy를 새로 만듭니다(설정이나 이미지가 바뀜). 이때는 잠깐 끊깁니다."
+		# 블루-그린 전 구성의 Caddy는 화면 파일을 이미지 안(/srv/assets)에 가지고 있다. 그 화면을 연 사용자용으로 가져오고,
+		# 시각을 새로 해서 이번 배포의 정리(14일)에서 빠지게 한다.
+		if [[ -n $id ]] && docker cp -q "$id:/srv/assets/." "$STATE_DIR/web/assets/" 2> /dev/null; then
+			find "$STATE_DIR/web/assets" -type f -exec touch {} +
+		fi
+		if ! compose up -d --no-deps caddy; then
+			echo "Caddy를 새로 만들지 못했습니다." >&2
+			restore_caddy_conf
+			return 1
+		fi
 	fi
-	echo "Caddy를 새로 만듭니다(설정이나 이미지가 바뀜). 이때는 잠깐 끊깁니다."
-	# 블루-그린 전 구성의 Caddy는 화면 파일을 이미지 안(/srv/assets)에 가지고 있다. 그 화면을 연 사용자용으로 가져온다.
-	[[ -n $id ]] && docker cp -q "$id:/srv/assets/." "$STATE_DIR/web/assets/" 2> /dev/null || true
-	compose up -d --no-deps caddy || true
+	# 옛 Caddy가 아직 응답하는 경우에 속지 않게, 실제로 넘기는 색까지 확인한다.
 	for i in 1 2 3 4 5 6 7 8 9 10; do
-		caddy_alive && return 0
+		[[ $(running_color) == "$target" ]] && return 0
 		sleep 1
 	done
-	echo "새로 만든 Caddy가 응답하지 않습니다." >&2
+	echo "Caddy가 $target로 넘기지 않습니다." >&2
 	restore_caddy_conf
 	return 1
 }

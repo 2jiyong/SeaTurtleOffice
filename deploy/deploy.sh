@@ -45,6 +45,11 @@ TARGET=$(other_color "$LIVE")
 # 이미 운영 중인 버전을 다시 올리면 반대 색(직전 정상 버전)을 덮어써 되돌릴 곳이 사라진다. 확인만 하고 끝낸다.
 if [[ $VERSION == "$LIVE_VERSION" && -z ${FORCE:-} ]]; then
 	echo "${VERSION}은 이미 운영 중입니다($LIVE). 확인만 합니다. 반대 색에 다시 올리려면 FORCE=1."
+	# 전환 직후 중단된 배포였다면 옛 색이 아직 돌고 있다. 마저 끈다.
+	if [[ -n $(compose ps -q "backend-$TARGET" 2> /dev/null) ]]; then
+		echo "${TARGET}가 아직 돌고 있어 끕니다(중단된 배포의 마무리)."
+		stop_color "$TARGET"
+	fi
 	if [[ -z ${SKIP_SMOKE:-} ]] && ! run_smoke; then
 		echo "확인(smoke)이 실패했습니다. 되돌리려면 deploy/rollback.sh" >&2
 		exit 1
@@ -71,16 +76,24 @@ if ! wait_ready "$TARGET"; then
 	exit 1
 fi
 
-extract_web "$VERSION"
-write_live "$TARGET" "$VERSION"
-if ! apply_caddy; then
-	echo "Caddy 전환이 실패했습니다. 운영 중인 ${LIVE}로 되돌립니다." >&2
-	recover_caddy "$LIVE" "$LIVE_VERSION" "$PREV_CADDY_TAG"
+if ! extract_web "$VERSION"; then
+	echo "화면 파일을 준비하지 못해 배포를 멈춥니다. 운영 중인 ${LIVE}는 그대로입니다." >&2
 	stop_color "$TARGET"
 	exit 1
 fi
-state_set CADDY_TAG "$CADDY_TAG"
+# 전환하기 전에 대상 색의 버전을 먼저 적는다. 전환 직후 중단돼도 다음 실행이 Caddy가 넘기는 색과 이 값으로
+# "이미 운영 중"을 알아보고, 반대 색(직전 버전)을 덮어쓰지 않는다.
+TARGET_PREV_VERSION=$(state_get "$(upper "$TARGET")_VERSION")
 state_set "$(upper "$TARGET")_VERSION" "$VERSION"
+write_live "$TARGET" "$VERSION"
+if ! apply_caddy "$TARGET"; then
+	echo "Caddy 전환이 실패했습니다. 운영 중인 ${LIVE}로 되돌립니다." >&2
+	recover_caddy "$LIVE" "$LIVE_VERSION" "$PREV_CADDY_TAG"
+	stop_color "$TARGET"
+	state_set "$(upper "$TARGET")_VERSION" "$TARGET_PREV_VERSION"
+	exit 1
+fi
+state_set CADDY_TAG "$CADDY_TAG"
 state_set LIVE "$TARGET"
 echo "전환 완료: 지금 운영 $TARGET($VERSION)"
 

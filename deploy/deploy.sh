@@ -10,6 +10,8 @@
 #   NO_IMAGE_PULL=1            이미지를 받지 않고 로컬 이미지를 쓴다(deploy/build-local.sh로 만든 것)
 #   DEPLOY_READY_TIMEOUT=120   새 버전 준비를 기다리는 시간(초)
 #   VERSION_OVERRIDE=태그      지금 커밋 대신 이 태그로 배포(시험용)
+#   EXPECT_VERSION=태그        pull한 커밋이 이것과 다르면 멈춘다(deploy-remote.sh가 확인한 커밋만 올리게)
+#   FORCE=1                    이미 운영 중인 버전이어도 반대 색에 다시 올린다(보통은 확인만 하고 끝낸다)
 #   SKIP_SMOKE=1               끝의 smoke를 건너뛴다(탐침으로 측정할 때. smoke의 요청 제한 검사가 같은 IP의 탐침을 막는다)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -22,11 +24,35 @@ lock_acquire
 
 [[ -n ${NO_GIT_PULL:-} ]] || git pull --ff-only
 VERSION=$(app_version)
+if [[ -n ${EXPECT_VERSION:-} && $VERSION != "$EXPECT_VERSION" ]]; then
+	echo "서버의 커밋($VERSION)이 배포하려던 커밋($EXPECT_VERSION)과 다릅니다. 바꾼 것은 없습니다." >&2
+	exit 1
+fi
 CADDY_TAG=$(caddy_tag)
+PREV_CADDY_TAG=$(state_get CADDY_TAG)
 LIVE=$(state_get LIVE)
 LIVE=${LIVE:-none}
+# 상태 파일보다 Caddy가 실제로 넘기는 색이 진실이다(전환 직후 배포가 죽어 상태를 못 쓴 경우를 바로잡는다).
+RUNNING=$(running_color)
+if [[ -n $RUNNING && $RUNNING != "$LIVE" ]]; then
+	echo "상태 파일(LIVE=$LIVE)과 Caddy가 넘기는 색($RUNNING)이 달라 Caddy 쪽을 따릅니다."
+	LIVE=$RUNNING
+	state_set LIVE "$LIVE"
+fi
+LIVE_VERSION=$( [[ $LIVE != none ]] && state_get "$(upper "$LIVE")_VERSION" || true)
 TARGET=$(other_color "$LIVE")
-echo "배포 버전 $VERSION → $TARGET (지금 운영: $LIVE)"
+
+# 이미 운영 중인 버전을 다시 올리면 반대 색(직전 정상 버전)을 덮어써 되돌릴 곳이 사라진다. 확인만 하고 끝낸다.
+if [[ $VERSION == "$LIVE_VERSION" && -z ${FORCE:-} ]]; then
+	echo "${VERSION}은 이미 운영 중입니다($LIVE). 확인만 합니다. 반대 색에 다시 올리려면 FORCE=1."
+	if [[ -z ${SKIP_SMOKE:-} ]] && ! run_smoke; then
+		echo "확인(smoke)이 실패했습니다. 되돌리려면 deploy/rollback.sh" >&2
+		exit 1
+	fi
+	SCRIPT_DONE=1
+	exit 0
+fi
+echo "배포 버전 $VERSION → $TARGET (지금 운영: $LIVE ${LIVE_VERSION})"
 
 # 여기까지는 아무것도 바꾸지 않는다.
 if ! ensure_images "$VERSION" "$CADDY_TAG"; then
@@ -48,8 +74,8 @@ fi
 extract_web "$VERSION"
 write_live "$TARGET" "$VERSION"
 if ! apply_caddy; then
-	echo "Caddy 전환이 실패했습니다. 운영 중인 ${LIVE}는 그대로입니다." >&2
-	if [[ $LIVE != none ]]; then write_live "$LIVE" "$(state_get "$(upper "$LIVE")_VERSION")"; fi
+	echo "Caddy 전환이 실패했습니다. 운영 중인 ${LIVE}로 되돌립니다." >&2
+	recover_caddy "$LIVE" "$LIVE_VERSION" "$PREV_CADDY_TAG"
 	stop_color "$TARGET"
 	exit 1
 fi

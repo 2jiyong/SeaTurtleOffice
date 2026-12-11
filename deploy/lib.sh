@@ -16,13 +16,15 @@ caddy_tag() {
 }
 
 # ---- 블루-그린 상태와 동작 ----
-# 상태 폴더 .deploy/(git 밖): state.env(LIVE, BLUE_VERSION, GREEN_VERSION, CADDY_TAG), live/live.caddy, web/, lock/
+# 상태 폴더 .deploy/(git 밖): state.env(LIVE, BLUE_VERSION, GREEN_VERSION, CADDY_TAG), live/live.caddy, caddy/(검사를 통과한 Caddy 설정), web/, lock, logs/
 STATE_DIR=.deploy
 STATE_FILE=$STATE_DIR/state.env
 COMPOSE_PROJECT=sea-turtle-office-prod
 
 prepare_state_dir() {
-	mkdir -p "$STATE_DIR/live" "$STATE_DIR/web/releases" "$STATE_DIR/web/assets"
+	mkdir -p "$STATE_DIR/live" "$STATE_DIR/web/releases" "$STATE_DIR/web/assets" "$STATE_DIR/caddy"
+	# 처음엔 저장소 설정으로 채운다(Caddy가 뜰 때 읽을 파일이 있어야 한다). 이후로는 apply_caddy만 바꾼다.
+	[[ -f $STATE_DIR/caddy/Caddyfile ]] || cp deploy/caddy/Caddyfile deploy/caddy/maintenance.html "$STATE_DIR/caddy/"
 	touch "$STATE_FILE"
 }
 
@@ -52,27 +54,31 @@ other_color() {
 	if [[ $1 == blue ]]; then echo green; else echo blue; fi
 }
 
-# 잠금: mkdir은 원자적이다. 주인 프로세스가 죽은 잠금(kill -9 등)은 치우고 가져간다.
-LOCK_DIR=$STATE_DIR/lock
+# 잠금: 심볼릭 링크 하나를 pid를 가리키게 만든다. 만들기와 pid 쓰기가 한 번에 일어나서(원자적),
+# 동시에 시작한 두 배포 중 하나만 잡는다. 주인 프로세스가 죽은 잠금(kill -9 등)은 치우고 가져간다.
+LOCK_FILE=$STATE_DIR/lock
 lock_acquire() {
-	if ! mkdir "$LOCK_DIR" 2> /dev/null; then
-		local pid
-		pid=$(cat "$LOCK_DIR/pid" 2> /dev/null || true)
+	local pid
+	if ! ln -s "$$" "$LOCK_FILE" 2> /dev/null; then
+		pid=$(readlink "$LOCK_FILE" 2> /dev/null || true)
 		if [[ -n $pid ]] && kill -0 "$pid" 2> /dev/null; then
 			echo "배포가 이미 진행 중입니다(pid $pid). 끝난 뒤 다시 실행하세요." >&2
 			exit 1
 		fi
 		echo "남은 잠금을 치웁니다(pid ${pid:-없음}은 끝난 프로세스)."
-		rm -rf "$LOCK_DIR"
-		mkdir "$LOCK_DIR"
+		# 그새 다른 배포가 치우고 새로 잡았으면 지우지 않는다.
+		[[ $(readlink "$LOCK_FILE" 2> /dev/null) == "$pid" ]] && rm -f "$LOCK_FILE"
+		if ! ln -s "$$" "$LOCK_FILE" 2> /dev/null; then
+			echo "다른 배포가 먼저 잠금을 잡았습니다. 끝난 뒤 다시 실행하세요." >&2
+			exit 1
+		fi
 	fi
-	echo $$ > "$LOCK_DIR/pid"
 	# 원래 종료 코드를 지킨다. 끝까지 가지 못했는데(SCRIPT_DONE 없음) 0이면 1로 바꾼다:
 	# macOS bash 3.2는 set -eu에서 변수 오류로 멈추면 트랩 안의 $?가 0이다(로컬 시험에서 실패가 성공으로 보인다).
 	trap 'rc=$?; [[ $rc == 0 && -z ${SCRIPT_DONE:-} ]] && rc=1; lock_release; exit $rc' EXIT
 }
 lock_release() {
-	[[ $(cat "$LOCK_DIR/pid" 2> /dev/null) == "$$" ]] && rm -rf "$LOCK_DIR"
+	[[ $(readlink "$LOCK_FILE" 2> /dev/null) == "$$" ]] && rm -f "$LOCK_FILE"
 	return 0
 }
 
@@ -89,16 +95,20 @@ ensure_images() { # 앱버전 caddy태그
 }
 
 # 그 색의 백엔드가 준비됐는가: health가 UP이고 /api/info가 판정 서버 연결됨을 돌려준다.
+# 운영에서는 가짜 판정기(OPENAI_API_KEY 빠짐)도 준비 실패다. 로컬 시험(ENV_FILE)에서만 허용한다.
 # 백엔드 이미지에는 curl이 없고 처음 배포 때는 Caddy가 없을 수 있어, 같은 색 AI 컨테이너의 파이썬으로 묻는다.
 READY_CHECK='import sys, urllib.request
 base = "http://backend-%s:8080" % sys.argv[1]
+allow_fake = sys.argv[2] == "1"
 health = urllib.request.urlopen(base + "/actuator/health", timeout=3).read().decode()
 info = urllib.request.urlopen(base + "/api/info", timeout=3).read().decode()
-sys.exit(0 if "\"status\":\"UP\"" in health and "\"judgeOnline\":true" in info else 1)'
+ok = "\"status\":\"UP\"" in health and "\"judgeOnline\":true" in info
+sys.exit(0 if ok and (allow_fake or "\"fakeJudge\":false" in info) else 1)'
 wait_ready() { # 색
-	local deadline=$((SECONDS + ${DEPLOY_READY_TIMEOUT:-120}))
+	local deadline=$((SECONDS + ${DEPLOY_READY_TIMEOUT:-120})) allow_fake=0
+	[[ -n ${ENV_FILE:-} ]] && allow_fake=1
 	while ((SECONDS < deadline)); do
-		if compose exec -T "ai-$1" /app/.venv/bin/python -c "$READY_CHECK" "$1" > /dev/null 2>&1; then
+		if compose exec -T "ai-$1" /app/.venv/bin/python -c "$READY_CHECK" "$1" "$allow_fake" > /dev/null 2>&1; then
 			return 0
 		fi
 		sleep 2
@@ -107,22 +117,33 @@ wait_ready() { # 색
 }
 
 # web 이미지에서 화면 파일을 꺼낸다. 해시 붙은 assets는 모든 버전 것을 한 폴더에 모은다(옛 화면을 연 사용자용).
+# 같은 태그를 CI가 다시 만들었을 수 있어, 꺼낸 이미지 ID(.image-id)가 다르면 다시 꺼낸다.
 extract_web() { # 버전
-	local dir=$STATE_DIR/web/releases/$1 tmp cid f
-	if [[ ! -d $dir ]]; then
+	local dir=$STATE_DIR/web/releases/$1 tmp cid image_id old
+	image_id=$(docker image inspect -f '{{.Id}}' "$IMAGE_PREFIX-web:$1")
+	if [[ ! -d $dir || $(cat "$dir/.image-id" 2> /dev/null) != "$image_id" ]]; then
 		tmp=$STATE_DIR/web/releases/.tmp-$1
 		rm -rf "$tmp"
 		mkdir -p "$tmp"
 		cid=$(docker create "$IMAGE_PREFIX-web:$1")
 		docker cp -q "$cid:/web/." "$tmp"
 		docker rm "$cid" > /dev/null
+		echo "$image_id" > "$tmp/.image-id"
+		if [[ -d $dir ]]; then old=$STATE_DIR/web/releases/.old-$1; rm -rf "$old"; mv "$dir" "$old"; fi
 		mv "$tmp" "$dir"
+		rm -rf "${old:-}"
 	fi
-	if [[ -d $dir/assets ]]; then
-		cp -R "$dir/assets/." "$STATE_DIR/web/assets/"
-		# 지금 쓰는 파일은 지울 대상(14일)에서 빠지게 시각을 새로 한다.
-		for f in "$dir"/assets/*; do touch "$STATE_DIR/web/assets/$(basename "$f")"; done
-	fi
+	[[ -d $dir/assets ]] && cp -R "$dir/assets/." "$STATE_DIR/web/assets/"
+	touch_assets "$1"
+}
+
+# 그 버전이 쓰는 assets의 시각을 새로 해서 지울 대상(14일)에서 빠지게 한다.
+touch_assets() { # 버전
+	local f
+	for f in "$STATE_DIR/web/releases/$1"/assets/*; do
+		[[ -e $f ]] && touch "$STATE_DIR/web/assets/$(basename "$f")"
+	done
+	return 0
 }
 
 # Caddy가 import하는 스니펫: API를 넘길 색과 화면 버전
@@ -142,10 +163,45 @@ write_live() { # 색 버전
 	mv "$tmp" "$STATE_DIR/live/live.caddy"
 }
 
-# 새 설정을 반영한다. Caddy 컨테이너의 compose 설정(이미지 포함)이 그대로면 reload(끊김 없음),
-# 바뀌었으면 새로 만든다(잠깐 끊김). 비교는 compose가 컨테이너에 붙이는 설정 해시로 한다.
+# Caddy가 지금 실제로 API를 넘기는 색. 관리 API(컨테이너 안 127.0.0.1:2019. busybox wget은 localhost를 IPv6로 찾아 닿지 않는다)에 묻는다.
+# 상태 파일보다 이 값이 진실이다(전환 직후 배포가 죽어 상태 파일을 못 쓴 경우). Caddy가 없으면 빈 값.
+running_color() {
+	compose exec -T caddy wget -qO- http://127.0.0.1:2019/config/ 2> /dev/null \
+		| grep -o 'backend-\(blue\|green\):8080' | head -1 | sed 's/backend-\(.*\):8080/\1/' || true
+}
+
+# Caddy가 읽는 설정 폴더(.deploy/caddy)는 저장소 파일(deploy/caddy)을 바로 연결하지 않는다.
+# git pull이 운영 Caddy의 설정을 먼저 바꾸지 않게, 검사를 통과한 것만 여기로 옮긴다. 재부팅 때도 마지막 성공한 설정을 읽는다.
+CADDY_CONF_FILES="Caddyfile maintenance.html"
+stage_caddy_conf() {
+	local f
+	mkdir -p "$STATE_DIR/caddy" "$STATE_DIR/caddy-prev"
+	for f in $CADDY_CONF_FILES; do
+		[[ -f $STATE_DIR/caddy/$f ]] && cp "$STATE_DIR/caddy/$f" "$STATE_DIR/caddy-prev/$f"
+		cp "deploy/caddy/$f" "$STATE_DIR/caddy/$f.tmp" && mv "$STATE_DIR/caddy/$f.tmp" "$STATE_DIR/caddy/$f"
+	done
+}
+restore_caddy_conf() {
+	local f
+	for f in $CADDY_CONF_FILES; do
+		[[ -f $STATE_DIR/caddy-prev/$f ]] && cp "$STATE_DIR/caddy-prev/$f" "$STATE_DIR/caddy/$f"
+	done
+	return 0
+}
+
+# 새 설정을 반영한다. 먼저 새 이미지로 설정 전체를 검사한다(틀리면 아무것도 바꾸지 않는다).
+# Caddy 컨테이너의 compose 설정(이미지 포함)이 그대로면 reload(끊김 없음), 바뀌었으면 새로 만든다(잠깐 끊김).
+# 새로 만든 뒤 Caddy가 살아 있지 않으면 실패를 돌려준다(부르는 쪽이 직전 설정·이미지로 되살린다).
 apply_caddy() {
-	local id running want have
+	local id running want have i
+	stage_caddy_conf
+	if ! compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/conf/Caddyfile --adapter caddyfile \
+		> "$STATE_DIR/caddy-validate.log" 2>&1; then
+		echo "새 Caddy 설정 검사에 실패했습니다(전체: $STATE_DIR/caddy-validate.log):" >&2
+		grep -v '"level":"info"' "$STATE_DIR/caddy-validate.log" | tail -3 >&2 || true
+		restore_caddy_conf
+		return 1
+	fi
 	id=$(compose ps -q caddy 2> /dev/null || true)
 	want=$(compose config --hash caddy | awk '{print $2}')
 	if [[ -n $id ]]; then
@@ -153,11 +209,38 @@ apply_caddy() {
 		running=$(docker inspect -f '{{.State.Running}}' "$id")
 	fi
 	if [[ -n $id && ${running:-} == true && ${have:-} == "$want" ]]; then
-		compose exec -T caddy caddy reload --config /etc/caddy/conf/Caddyfile --adapter caddyfile
-	else
-		echo "Caddy를 새로 만듭니다(설정이나 이미지가 바뀜). 이때는 잠깐 끊깁니다."
-		compose up -d --no-deps caddy
+		compose exec -T caddy caddy reload --config /etc/caddy/conf/Caddyfile --adapter caddyfile || { restore_caddy_conf; return 1; }
+		return 0
 	fi
+	echo "Caddy를 새로 만듭니다(설정이나 이미지가 바뀜). 이때는 잠깐 끊깁니다."
+	# 블루-그린 전 구성의 Caddy는 화면 파일을 이미지 안(/srv/assets)에 가지고 있다. 그 화면을 연 사용자용으로 가져온다.
+	[[ -n $id ]] && docker cp -q "$id:/srv/assets/." "$STATE_DIR/web/assets/" 2> /dev/null || true
+	compose up -d --no-deps caddy || true
+	for i in 1 2 3 4 5 6 7 8 9 10; do
+		caddy_alive && return 0
+		sleep 1
+	done
+	echo "새로 만든 Caddy가 응답하지 않습니다." >&2
+	restore_caddy_conf
+	return 1
+}
+
+# Caddy 컨테이너가 돌고 있고 관리 API가 응답하는가
+caddy_alive() {
+	compose exec -T caddy wget -qO /dev/null http://127.0.0.1:2019/config/ > /dev/null 2>&1
+}
+
+# apply_caddy가 실패한 뒤: live.caddy를 운영 색으로 되돌리고, Caddy가 죽었을 때만 직전 이미지로 다시 띄운다.
+# Caddy가 살아 있으면 건드리지 않는다(reload가 실패하면 Caddy는 옛 설정으로 계속 돈다. 블루-그린 전 구성의 Caddy도 그대로 둔다).
+recover_caddy() { # 운영색 운영버전 직전caddy태그
+	[[ $1 != none ]] && write_live "$1" "$2"
+	caddy_alive && return 0
+	if [[ -z $3 ]]; then
+		echo "Caddy가 응답하지 않는데 되돌릴 직전 이미지가 없습니다. 직접 확인하세요." >&2
+		return 0
+	fi
+	echo "Caddy를 직전 이미지($3)와 설정으로 다시 띄웁니다." >&2
+	CADDY_TAG=$3 compose up -d --no-deps --force-recreate caddy || true
 }
 
 # 백엔드를 먼저 끈다(진행 중 판정을 끝냄). AI를 먼저 끄면 그 판정이 끊긴다.
@@ -180,21 +263,29 @@ cleanup_old_layout() {
 	done
 }
 
-# 14일 지난 assets와, 두 색 어느 쪽도 쓰지 않는 버전 폴더를 지운다.
+# 두 색 어느 쪽도 쓰지 않는 버전 폴더와, 14일 지난 assets를 지운다. 두 색이 쓰는 assets는 먼저 시각을 새로 해서 남긴다
+# (한 버전을 14일 넘게 운영한 뒤 바꿔도 직전 화면의 파일이 남는다).
 prune_web() {
 	local keep_blue keep_green dir
 	keep_blue=$(state_get BLUE_VERSION)
 	keep_green=$(state_get GREEN_VERSION)
-	find "$STATE_DIR/web/assets" -type f -mtime +14 -delete
 	for dir in "$STATE_DIR"/web/releases/*; do
 		[[ -d $dir ]] || continue
 		case $(basename "$dir") in "$keep_blue" | "$keep_green") ;; *) rm -rf "$dir" ;; esac
 	done
+	[[ -n $keep_blue ]] && touch_assets "$keep_blue"
+	[[ -n $keep_green ]] && touch_assets "$keep_green"
+	find "$STATE_DIR/web/assets" -type f -mtime +14 -delete
 }
 
 # 공개 주소로 배포 뒤 확인. ENV_FILE(로컬 시험)이면 자체 인증서와 가짜 판정기를 허용한다.
+# 점검 안내가 켜져 있으면 공개 주소가 503이라 건너뛴다(새 버전의 준비는 wait_ready가 이미 확인했다).
 run_smoke() {
 	local extra=()
+	if [[ -e maintenance/on ]]; then
+		echo "점검 안내가 켜져 있어 smoke를 건너뜁니다."
+		return 0
+	fi
 	[[ -n ${ENV_FILE:-} ]] && extra=(--insecure --allow-fake)
 	deploy/smoke.sh "https://$(env_file_value SITE_DOMAIN)" "https://$(env_file_value APEX_DOMAIN)" \
 		"https://$(env_file_value STATS_DOMAIN)" ${extra[@]+"${extra[@]}"} # 빈 배열: macOS bash 3.2의 set -u 대비

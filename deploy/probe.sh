@@ -38,15 +38,17 @@ now() { perl -MTime::HiRes=time -e 'printf "%.3f\n", time'; }
 
 # 결과 한 줄을 남긴다: 시각 종류 코드 걸린시간
 hit() { # 종류 메서드 경로 [본문]
-	local kind=$1 method=$2 path=$3 body=${4:-} started out
+	local kind=$1 method=$2 path=$3 body=${4:-} started out rc=0
 	started=$(now)
 	if [[ -n $body ]]; then
 		out=$("${CURL[@]}" -b "$jar" -c "$jar" -X "$method" -H 'Content-Type: application/json' \
-			--data "$body" -o "$work/body.$kind" -w '%{http_code} %{time_total}' "$SITE$path")
+			--data "$body" -o "$work/body.$kind" -w '%{http_code} %{time_total}' "$SITE$path") || rc=$?
 	else
-		out=$("${CURL[@]}" -b "$jar" -c "$jar" -X "$method" -o "$work/body.$kind" -w '%{http_code} %{time_total}' "$SITE$path")
+		out=$("${CURL[@]}" -b "$jar" -c "$jar" -X "$method" -o "$work/body.$kind" -w '%{http_code} %{time_total}' "$SITE$path") || rc=$?
 	fi
 	[[ -n $out ]] || out="000 0"
+	# 헤더(200)를 받은 뒤 본문이 끊겨도 curl은 코드 200을 남긴다. 전송이 끝나지 않은 요청은 실패(000)로 센다.
+	[[ $rc == 0 ]] || out="000 ${out#* }"
 	echo "$started $kind $out" >> "$records"
 	[[ $out == 2* ]]
 }
@@ -55,8 +57,8 @@ judge_loop() {
 	local slug id
 	jar=$work/judge-cookies # 따로 도는 반복이라 쿠키 파일을 나눈다
 	slug=$("${CURL[@]}" "$SITE/api/scenarios" | grep -o '"slug":"[^"]*"' | head -1 | cut -d'"' -f4)
-	[[ -n $slug ]] || { echo "시나리오 목록을 받지 못했습니다" >&2; return; }
-	while true; do
+	[[ -n $slug ]] || { echo "시나리오 목록을 받지 못했습니다" >&2; echo "0 judge_start 000 0" >> "$records"; return; }
+	while [[ ! -e $work/stop ]]; do
 		# 실패하면 4초 쉰다. 쉬지 않고 다시 보내면 /api/* 한도를 탐침이 다 써 버린다.
 		hit judge_start POST /api/games "{\"scenario\":\"$slug\"}" || { sleep 4; continue; }
 		id=$(grep -o '"id":"[^"]*"' "$work/body.judge_start" | head -1 | cut -d'"' -f4)
@@ -78,6 +80,7 @@ summary() {
 			times[++n] = secs
 		}
 		kind == "judge" { jt++; if (!ok) { jf++; jcodes[code]++ } ; if (secs > jmax) jmax = secs }
+		kind ~ /^judge/ { judging = 1 }
 		kind == "judge_start" || kind == "judge_end" { if (!ok) sf++ }
 		END {
 			for (k in down) { gap = t - down[k]; if (gap > longest) longest = gap }
@@ -90,7 +93,8 @@ summary() {
 			if (fail) { printf "("; sep = ""; for (c in codes) { printf "%s%s: %d", sep, (c == "000" ? "연결 실패" : c), codes[c]; sep = ", " } printf ")" }
 			printf ", 가장 긴 끊김 %.1f초\n", longest
 			printf "응답 p50 %.3f초 / p95 %.3f초 / 최대 %.3f초\n", p50, p95, (m ? sorted[m] : 0)
-			if (jt) {
+			if (judging) {
+				if (jt - jf == 0) printf "측정 실패: 끝난 판정이 하나도 없다. "
 				printf "판정 %d건 중 실패 %d", jt, jf
 				if (jf) { printf "("; sep = ""; for (c in jcodes) { printf "%s%s: %d", sep, (c == "000" ? "연결 실패" : c), jcodes[c]; sep = ", " } printf ")" }
 				printf ", 가장 오래 걸린 판정 %.1f초, 판 시작·지우기 실패 %d\n", jmax, sf
@@ -100,10 +104,18 @@ summary() {
 
 judge_pid=""
 finish() {
-	[[ -n $judge_pid ]] && kill "$judge_pid" 2> /dev/null && wait "$judge_pid" 2> /dev/null
+	# 진행 중인 판정의 결과까지 기록하도록, 멈춤 표시를 두고 지금 바퀴가 끝나기를 기다린다(최대 45초).
+	if [[ -n $judge_pid ]]; then
+		touch "$work/stop"
+		for _ in $(seq 1 45); do kill -0 "$judge_pid" 2> /dev/null || break; sleep 1; done
+		kill "$judge_pid" 2> /dev/null
+		wait "$judge_pid" 2> /dev/null
+	fi
 	summary
+	local failed=0
+	if [[ -n $judge ]] && ! awk '$2 == "judge" && $3 ~ /^2/ { found = 1 } END { exit !found }' "$records"; then failed=1; fi
 	rm -rf "$work"
-	exit 0
+	exit $failed
 }
 trap finish INT TERM
 

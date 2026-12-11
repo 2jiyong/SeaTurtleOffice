@@ -19,7 +19,8 @@ detached() { # 서버 스크립트
 	set -eu
 	cd $REMOTE_DIR
 	mkdir -p .deploy/logs
-	log=.deploy/logs/\$(date +%Y%m%d-%H%M%S)-$action.log
+	# 실행마다 다른 이름(같은 초에 두 번 실행해도 서로의 기록·종료 코드를 덮지 않게)
+	log=\$(mktemp .deploy/logs/\$(date +%Y%m%d-%H%M%S)-$action-XXXXXX)
 	nohup bash -c '$1; echo "EXIT=\$?"' > "\$log" 2>&1 < /dev/null &
 	pid=\$!
 	echo "서버 기록: $REMOTE_DIR/\$log"
@@ -39,11 +40,13 @@ case $action in
 				--json status,conclusion --jq 'if length == 0 then "" else .[0] | "\(.status) \(.conclusion)" end' 2> /dev/null || true)
 			echo "CI(GitHub Actions): ${ci:-기록 없음}"
 		fi
-		remote=$(detached deploy/deploy.sh)
+		# 서버에서 먼저 pull하고 그 새 deploy.sh를 실행한다(옛 스크립트가 새 compose 파일을 다루지 않게).
+		# 여기서 확인한 커밋과 다르면(그새 main이 바뀜) 배포하지 않는다.
+		remote=$(detached "git pull -q --ff-only && NO_GIT_PULL=1 EXPECT_VERSION=$sha deploy/deploy.sh")
 		;;
 	rollback) remote=$(detached deploy/rollback.sh) ;;
 	status)
-		remote="cd $REMOTE_DIR && cat .deploy/state.env && docker compose -f compose.prod.yaml --env-file .env --env-file .deploy/state.env ps -a --format '{{.Service}}  {{.Status}}' && echo '--- 마지막 기록' && tail -5 \$(ls -t .deploy/logs/*.log | head -1)"
+		remote="cd $REMOTE_DIR && cat .deploy/state.env && docker compose -f compose.prod.yaml --env-file .env --env-file .deploy/state.env ps -a --format '{{.Service}}  {{.Status}}' && echo '--- 마지막 기록' && tail -5 \$(ls -t .deploy/logs/* | head -1)"
 		;;
 	*) echo "사용법: $0 [deploy|rollback|status]" >&2; exit 2 ;;
 esac

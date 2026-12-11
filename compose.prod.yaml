@@ -81,9 +81,10 @@ services:
       - caddy_data:/data
       - caddy_config:/config
       # 설정(Caddyfile)과 점검 안내(maintenance.html)는 이미지에 굽지 않는다. 바꾸면 caddy reload로 끊김 없이 반영된다.
-      # 파일 하나가 아니라 폴더를 연결한다. 파일 하나만 연결하면 git pull이 그 파일을 새로 만들 때
-      # 컨테이너 쪽이 지워진 옛 파일에 묶여 reload가 "no such file"로 실패한다.
-      - ./deploy/caddy:/etc/caddy/conf:ro
+      # 저장소 폴더(deploy/caddy)가 아니라, 배포 스크립트가 검사를 통과한 설정만 옮겨 두는 .deploy/caddy를 연결한다
+      # (git pull이 운영 Caddy의 설정을 먼저 바꾸지 않게, 재부팅 때도 마지막 성공한 설정을 읽게).
+      # 파일 하나가 아니라 폴더를 연결한다. 파일 하나만 연결하면 그 파일을 새로 만들 때 컨테이너 쪽이 옛 파일에 묶인다.
+      - ./.deploy/caddy:/etc/caddy/conf:ro
       # 지금 운영 중인 색과 화면 버전(deploy/lib.sh write_live가 쓴다)
       - ./.deploy/live:/etc/caddy/live:ro
       # 화면 파일. 버전별 폴더와 모든 버전의 assets(deploy/lib.sh extract_web)

@@ -1,5 +1,6 @@
 import asyncio
 import time
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -173,8 +174,6 @@ def test_old_answer_code_is_rejected(client):
 def test_parses_keywords_and_bonuses(content):
     s = content.scenario("boys-order")
     assert [k.name for k in s.keywords] == ["넘겨진 아버지의 권위", "해낼 수 없는 지시", "엄지의 규율"]
-    assert s.keywords[0].required == []
-    assert s.keywords[2].required == ["엄지"]
     assert "꼬마가 무서웠다" in s.keywords[0].reject
     assert [b.name for b in s.bonuses] == ["검지의 습격"]
 
@@ -195,13 +194,13 @@ def test_materials_carry_must_items(content):
 
 def test_keyword_lines_in_any_order():
     ks = parse_keywords("1. **가**: 설명\n   - 빠졌을 때: 문장.\n   - 인정: a, b\n")
-    assert ks[0].accept == ["a", "b"] and ks[0].required == [] and ks[0].missing == "문장."
+    assert ks[0].accept == ["a", "b"] and ks[0].missing == "문장."
 
 
 def test_materials_carry_keywords_not_missing_lines(content):
     m = JudgePrompts(content, 40).materials("boys-order")
     assert "## [핵심 키워드]" in m and "## [보너스 키워드]" in m
-    assert "필수 용어: 엄지" in m and "불인정:" in m
+    assert "불인정:" in m and "필수 용어" not in m
     assert "빠졌을 때" not in m and "## [핵심 포인트]" not in m
 
 
@@ -209,9 +208,11 @@ def test_guess_schema_has_bonus():
     assert GUESS_SCHEMA["required"] == ["reason", "matched", "bonus", "story"]
 
 
-def test_guess_rules_mention_required_terms():
-    for word in ["필수 용어", "인정", "불인정", "[보너스 키워드]"]:
+def test_guess_rules_mention_keyword_parts():
+    for word in ["인정", "불인정", "[보너스 키워드]"]:
         assert word in GUESS_RULES
+    # 용어를 글자 그대로 요구하지 않는다. 뜻이 같으면 다른 말이어도 충족이다.
+    assert "필수 용어" not in GUESS_RULES
 
 
 def test_guess_numbers_are_cleaned(client):
@@ -237,9 +238,12 @@ def test_every_scenario_uses_new_format(content):
         assert s.keywords and 1 <= len(s.bonuses) <= 2, s.slug
 
 
-def test_required_terms_are_not_too_strict(content):
-    # 두 용어를 함께 요구하는 키워드(R사+부화장)는 팬에게도 깐깐하다.
-    assert content.scenario("one-week").keywords[0].required == ["R사"]
+def test_no_scenario_requires_exact_terms():
+    # 필수 용어 줄은 없앴다. 남아 있으면 파서가 조용히 버리므로 파일에서 직접 찾는다(예비·초안 포함).
+    root = Path(get_settings().game_content_dir) / "scenarios"
+    left = [str(p) for p in root.rglob("*.md")
+            if p.name != "README.md" and "필수 용어" in p.read_text(encoding="utf-8")]
+    assert left == []
 
 
 def test_openai_timeout_and_retries():

@@ -1,24 +1,75 @@
 #!/bin/bash
-# 서버에서 새 버전을 올린다: deploy/deploy.sh
-# main을 받아 이미지를 서버에서 빌드하고 다시 띄운다. 백엔드가 다시 뜨는 10~30초 동안 끊긴다.
+# 새 버전을 블루-그린으로 올린다(서버에서). 보통은 내 컴퓨터에서 deploy/deploy-remote.sh로 부른다.
+# CI(GitHub Actions)가 main의 이미지를 GHCR에 올려 두었어야 한다. 서버는 빌드하지 않고 받기만 한다.
+# 순서: 꺼져 있는 색을 새 버전으로 띄움 → 준비 확인 → Caddy 전환(reload, 끊김 없음) → 옛 색은 진행 중 요청을 끝내고 꺼짐.
+# 새 버전이 준비되지 않으면 운영 중인 색은 그대로 두고 실패로 끝난다. 되돌리기는 deploy/rollback.sh.
+#
+# 환경 변수
+#   ENV_FILE=deploy/local.env  로컬 시험(값 파일, smoke에 자체 인증서 허용)
+#   NO_GIT_PULL=1              git pull을 건너뛴다(로컬 시험)
+#   NO_IMAGE_PULL=1            이미지를 받지 않고 로컬 이미지를 쓴다(deploy/build-local.sh로 만든 것)
+#   DEPLOY_READY_TIMEOUT=120   새 버전 준비를 기다리는 시간(초)
+#   VERSION_OVERRIDE=태그      지금 커밋 대신 이 태그로 배포(시험용)
+#   SKIP_SMOKE=1               끝의 smoke를 건너뛴다(탐침으로 측정할 때. smoke의 요청 제한 검사가 같은 IP의 탐침을 막는다)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compose() { docker compose -f compose.prod.yaml ${ENV_FILE:+--env-file "$ENV_FILE"} "$@"; }
+source deploy/lib.sh
+# SSH가 끊겨도 멈추지 않는다(전환 도중에 끊기면 반쪽 상태가 남는다).
+trap '' HUP
 
-if [[ -z "${SKIP_PULL:-}" ]]; then git pull --ff-only; fi
-APP_VERSION=$(git rev-parse --short HEAD)
-export APP_VERSION
-echo "배포 버전: $APP_VERSION"
+prepare_state_dir
+lock_acquire
 
-# 2GB 서버라 한 번에 하나씩 빌드한다(동시에 하면 메모리가 모자라 스왑으로 느려진다).
-for service in backend ai caddy; do compose build "$service"; done
-# 두 서버는 world/·scenarios/를 시작할 때만 읽는다. 내용만 바뀌면 이미지가 그대로라 다시 뜨지 않으므로 늘 다시 띄운다.
-# 빌드를 먼저 끝냈으니 여기서 한 번만 다시 뜬다.
-compose up -d --force-recreate --no-build backend ai
-compose up -d --no-build
-# 옛 이미지와 1주일 지난 빌드 캐시 정리. 로컬 시험(ENV_FILE)에서는 내 컴퓨터의 다른 이미지를 건드리지 않게 건너뛴다.
-if [[ -z "${ENV_FILE:-}" ]]; then
-	docker image prune -f > /dev/null
+[[ -n ${NO_GIT_PULL:-} ]] || git pull --ff-only
+VERSION=$(app_version)
+CADDY_TAG=$(caddy_tag)
+LIVE=$(state_get LIVE)
+LIVE=${LIVE:-none}
+TARGET=$(other_color "$LIVE")
+echo "배포 버전 $VERSION → $TARGET (지금 운영: $LIVE)"
+
+# 여기까지는 아무것도 바꾸지 않는다.
+if ! ensure_images "$VERSION" "$CADDY_TAG"; then
+	echo "이 커밋($VERSION)의 이미지가 아직 없습니다. GitHub Actions가 끝났는지 확인하세요. 바꾼 것은 없습니다." >&2
+	exit 1
+fi
+
+export "$(upper "$TARGET")_VERSION=$VERSION" CADDY_TAG
+compose up -d postgres umami
+compose up -d --no-deps --force-recreate "ai-$TARGET" "backend-$TARGET"
+echo "$TARGET 준비를 기다립니다(최대 ${DEPLOY_READY_TIMEOUT:-120}초)."
+if ! wait_ready "$TARGET"; then
+	echo "새 버전이 준비되지 않아 배포를 멈춥니다. 운영 중인 ${LIVE}는 그대로입니다." >&2
+	compose logs --tail 50 "backend-$TARGET" >&2 || true
+	stop_color "$TARGET"
+	exit 1
+fi
+
+extract_web "$VERSION"
+write_live "$TARGET" "$VERSION"
+state_set CADDY_TAG "$CADDY_TAG"
+apply_caddy
+state_set "$(upper "$TARGET")_VERSION" "$VERSION"
+state_set LIVE "$TARGET"
+echo "전환 완료: 지금 운영 $TARGET($VERSION)"
+
+if [[ $LIVE != none ]]; then
+	echo "${LIVE}를 끕니다(진행 중 요청을 끝낸 뒤, 최대 40초)."
+	stop_color "$LIVE"
+fi
+cleanup_old_layout
+
+if [[ -n ${SKIP_SMOKE:-} ]]; then
+	echo "smoke를 건너뜁니다(SKIP_SMOKE)."
+elif ! run_smoke; then
+	echo "배포 뒤 확인(smoke)이 실패했습니다. 되돌리려면 deploy/rollback.sh" >&2
+	exit 1
+fi
+prune_web
+# 옛 이미지 정리. 꺼 둔 색의 컨테이너가 쓰는 이미지는 남는다. 로컬 시험에서는 내 컴퓨터의 다른 이미지를 건드리지 않는다.
+if [[ -z ${ENV_FILE:-} ]]; then
+	docker image prune -af --filter until=168h > /dev/null
 	docker builder prune -f --filter until=168h > /dev/null
 fi
-compose ps
+echo "배포 끝: $TARGET $VERSION"
+SCRIPT_DONE=1

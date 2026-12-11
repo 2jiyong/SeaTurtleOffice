@@ -43,7 +43,7 @@ public class Game {
 	 * 번호가 아니라 이름으로 남겨, 시나리오의 키워드 순서가 나중에 바뀌어도 맞히지 않은 이름이 보이지 않게 한다.
 	 * total: 추리할 때의 핵심 키워드 개수(화면의 분모). 시나리오가 나중에 바뀌어도 그 추리의 결과가 달라 보이지 않게 한다.
 	 * 이 기능 이전 기록은 null.
-	 * reason: 채점 근거. DB에만 남기고 화면에는 보내지 않는다(GameDtos.GuessView).
+	 * reason: 채점 근거. 진상이 담겨 있어 끝난 판에서만 화면에 보낸다(GameDtos.GuessView).
 	 */
 	public record GuessRecord(int seq, String text, boolean correct, Closeness closeness, List<String> matched,
 			Integer total, String reason) {

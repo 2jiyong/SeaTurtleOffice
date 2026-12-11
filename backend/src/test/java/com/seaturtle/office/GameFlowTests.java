@@ -203,10 +203,10 @@ class GameFlowTests {
 		assertThat(judge.histories.getLast())
 				.containsExactly(new Judge.HistoryEntry("명제 질문", Answer.YES, "명제 질문의 명제"));
 
-		// 판이 끝나면 질문의 판정 근거는 결과 화면에 보낸다. 추리의 채점 근거는 그래도 보내지 않는다.
+		// 판이 끝나면 질문의 판정 근거와 추리의 채점 근거를 결과 화면에 보낸다.
 		mvc.perform(post("/api/games/" + game.id() + "/give-up"))
 				.andExpect(jsonPath("$.questions[0].reason").value("비밀 근거"))
-				.andExpect(jsonPath("$.guesses[0].reason").doesNotExist());
+				.andExpect(jsonPath("$.guesses[0].reason").value("비밀 채점 근거"));
 	}
 
 	@Test

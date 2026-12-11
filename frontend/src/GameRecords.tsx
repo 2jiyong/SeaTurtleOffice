@@ -62,7 +62,7 @@ export function CaseScreen({ game, label, footer }: { game: GameView; label: str
  * 수신 기록 무전기(머리, 사용 막대, 기록 목록). children은 수신 기록 아래(게임 화면의 송신 단말 자리)에 놓인다.
  * onRequestHint가 없으면 다음 계시 요청 눈금도 잠긴 모양으로 그린다(읽기 전용).
  * viewAllHints면 열지 않은 계시 눈금도 눌러서 볼 수 있다(결과 페이지).
- * showReasons면 질문마다 판정 근거를 보여 준다(결과 페이지. 근거는 끝난 판에만 온다).
+ * showReasons면 질문과 추리마다 판정 근거를 보여 준다(결과 페이지. 근거는 끝난 판에만 온다).
  * onTogglePin이 있으면 질문마다 표시(★) 버튼을 두고, 없으면(결과 페이지) 표시한 질문에 ★만 보인다.
  * onReport가 있으면(결과 페이지) 질문마다 신고 버튼을 두고, 누르면 그 질문 아래에 메모 칸을 연다(한 번에 하나).
  * "★ 표시만" 보기는 표시한 질문만 남기고 추리를 숨긴다. 판정 중인 줄은 그대로 둔다(보낸 것이 사라져 보이지 않게).
@@ -215,6 +215,12 @@ export function ReceiveLog({
                 />
                 {!e.item.correct && e.item.matched && (
                   <GuessKeywords matched={e.item.matched} total={e.item.total ?? game.scenario.keywordCount} />
+                )}
+                {showReasons && e.item.reason && (
+                  <p className="entry-reason">
+                    <span className="entry-reason-label">판정 근거</span>
+                    {e.item.reason}
+                  </p>
                 )}
               </li>
             )

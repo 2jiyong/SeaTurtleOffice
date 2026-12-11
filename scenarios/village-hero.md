@@ -5,7 +5,7 @@ difficulty: normal
 era: [limbus-era]
 works: [ruina, other]
 uses: [character.tommy-and-merry, character.tommy-and-merry.leviathan, syndicate.love-town, technology.warp-train.truth, work-setting.library, work-setting.library.truth, event.second-white-night.course, event.leviathan-era]
-updated: 2026-12-09
+updated: 2026-12-12
 ---
 
 ## 문제
@@ -77,8 +77,8 @@ updated: 2026-12-09
    - 인정: 토머리였다, 토미와 메어리였다, 사랑마을의 영웅 토머리였다, 사랑마을 공동체를 지킨 토머리였다, 토미와 메어리가 한 몸이 된 괴물이었다
    - 불인정: 워프 열차 승객이었다(누구인지 없음), 두 사람이 합쳐진 괴물이었다(누구와 누구인지 없음), 사랑마을 주민이었다(두 사람이 합쳐진 존재라는 말 없음)
 2. **도서관에서 책이 됨**: 사랑마을의 영웅, 토머리는 도서관에서 사서들에게 패배해 한 권의 책으로 변했다.
-   - 들어가야 할 것: 도서관에서 져서 책이 되었다
-   - 인정: 도서관 접대에서 져서 책이 됐다, 도서관에서 죽어 책이 됐다
+   - 들어가야 할 것: 도서관에서 패배했다(그래서 책이 되었다)
+   - 인정: 도서관에서 패배했다, 도서관에서 패배해 책이 되었다, 도서관에서 패배해 죽었다, 도서관 접대에서 져서 책이 됐다, 도서관에서 죽어 책이 됐다
    - 불인정: 기절했다, 잠들었다, 미쳐 버렸다
 3. **다른 곳에서 되살아남**: 영웅은 되살아날 때 자기 공동체(사랑마을)가 아닌 고아원에서 눈을 떴고, 그곳의 사람들을 학살했다.
    - 들어가야 할 것: 다른 곳에서 되살아나 다른 사람들을 죽였다

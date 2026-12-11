@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     llm_provider: str = "auto"
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
-    openai_model: str = "gpt-5.4-mini"
+    openai_model: str = "gpt-6.1-terra"
     # AI가 생각하는 양. 추론 모델에만 보낸다. 비우면 보내지 않는다.
     # 둘 다 low(질문 ≈ 3초, 추리 채점 ≈ 3~7초). minimal(≈ 2초)은 판정 규칙을 잘 따르지 못해 운영 질문 재판정에서 오답이 많았다(2026-11-27).
     openai_question_reasoning_effort: str = "low"
@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     openai_max_retries: int = 1
 
     # OpenAI 처리 등급. priority(Fast mode)는 같은 추론을 더 빨리 돌려 질문 판정이 약 5초 → 2.4초가 된다(2026-11-28 측정).
-    # 단가는 표준의 2배(gpt-5.4-mini)라 backend limits.price도 같은 등급 단가로 맞춘다. 비우면 보내지 않는다(표준).
+    # 단가는 표준의 2배(gpt-6.1-terra)라 backend limits.price도 같은 등급 단가로 맞춘다. 비우면 보내지 않는다(표준).
     openai_service_tier: str = "priority"
 
     # text: 사람이 읽는 한 줄(개발), json: JSON 한 줄(배포)

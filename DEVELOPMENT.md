@@ -71,9 +71,9 @@ cd frontend && npm install && npm run dev
 |---|---|---|
 | `LLM_PROVIDER` | `auto` | `auto`(키가 있으면 openai), `openai`, `fake` |
 | `OPENAI_API_KEY` | | |
-| `OPENAI_MODEL` | `gpt-5.4-mini` | |
+| `OPENAI_MODEL` | `gpt-6.1-terra` | |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | OpenAI 호환 서버도 쓸 수 있다 |
-| `OPENAI_QUESTION_REASONING_EFFORT` | `low` | 질문 판정에서 AI가 생각하는 양. `gpt-5.4-mini`는 `minimal`을 받지 않으므로 예전에 `minimal`로 적어 둔 `.env`는 지우거나 `low`로 바꾼다. 추론 모델이 아니면 빈 값으로 둔다 |
+| `OPENAI_QUESTION_REASONING_EFFORT` | `low` | 질문 판정에서 AI가 생각하는 양. 새 모델(`gpt-6.1-terra` 등)은 `minimal`을 받지 않으므로 예전에 `minimal`로 적어 둔 `.env`는 지우거나 `low`로 바꾼다. 추론 모델이 아니면 빈 값으로 둔다 |
 | `OPENAI_GUESS_REASONING_EFFORT` | `low` | 추리 채점에서 AI가 생각하는 양. 꼼꼼하게(약 3초) |
 | `HISTORY_LIMIT` | `40` | 프롬프트에 넣을 최근 질문 수 |
 | `OPENAI_TIMEOUT` | `12` | OpenAI 요청 하나를 기다리는 시간(초) |
@@ -232,7 +232,7 @@ from events group by 1 order by 1;
 | 서버 전체 동시 판정 | 20건 | `LIMIT_MAX_IN_FLIGHT` | 503 "응시자가 다른 교신으로 바쁩니다. 잠시 뒤 다시 시도해 주세요." |
 
 - 0 이하로 두면 그 검사를 끈다. 힌트·포기·조회·초기화는 막지 않는다. 판정이 실패한 요청(`judge_error`, `timeout`, `conflict`)도 센다. `limited`는 세지 않는다.
-- 비용 = `(입력 − 캐시) × 1.5 + 캐시 × 0.15 + 출력 × 9.0`(100만 토큰당 달러, `gpt-5.4-mini` 우선 처리). AI 서버는 기본으로 `service_tier: priority`(Fast mode)를 보낸다(`OPENAI_SERVICE_TIER`, 비우면 표준 처리이고 단가는 0.75 / 0.075 / 4.5). `gpt-5-mini`는 2026-12-11에 OpenAI 지원이 끝나 바꿨다. 모델이나 처리 등급을 바꾸면 `application.yml`의 `limits.price`와 `deploy/usage.sql`을 함께 고친다.
+- 비용 = `(입력 − 캐시) × 2.0 + 캐시 × 0.1 + 출력 × 10.0`(100만 토큰당 달러, `gpt-6.1-terra` 우선 처리). AI 서버는 기본으로 `service_tier: priority`(Fast mode)를 보낸다(`OPENAI_SERVICE_TIER`, 비우면 표준 처리이고 단가는 1.0 / 0.05 / 5.0). `gpt-5-mini`는 2026-12-11에 OpenAI 지원이 끝나 OpenAI가 후속으로 권한 `gpt-6.1-terra`로 바꿨다. 모델이나 처리 등급을 바꾸면 `application.yml`의 `limits.price`와 `deploy/usage.sql`을 함께 고친다.
   **하루 도중에 단가를 바꾸면 오늘 쓴 토큰 전체에 새 단가가 적용된다**(이벤트에 단가를 남기지 않는다). 모델은 자정 무렵에 바꾸는 편이 낫다.
 - 한도는 판정이 끝난 뒤 기록되는 이벤트로 센다. 한도 직전에 요청이 몰리면 그 순간 판정 중인 만큼(최대 `LIMIT_MAX_IN_FLIGHT`건) 넘을 수 있다.
 - 시간 초과로 응답을 잃은 판정과 OpenAI 자동 재시도 1회의 토큰은 예산에 들어가지 않는다(드물다). 최종 안전망은 OpenAI 충전 잔액이다.
@@ -245,8 +245,8 @@ from events group by 1 order by 1;
 
 ```sql
 -- 오늘(한국 시간) 쓴 판정 비용(달러)
-select sum((coalesce(input_tokens,0) - coalesce(cached_tokens,0)) * 1.5
-         + coalesce(cached_tokens,0) * 0.15 + coalesce(output_tokens,0) * 9.0) / 1e6 usd
+select sum((coalesce(input_tokens,0) - coalesce(cached_tokens,0)) * 2.0
+         + coalesce(cached_tokens,0) * 0.1 + coalesce(output_tokens,0) * 10.0) / 1e6 usd
 from events
 where type in ('question_asked', 'guess_submitted') and outcome <> 'limited'
   and at >= date_trunc('day', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul';
@@ -333,7 +333,7 @@ SSH로 서버 DB에 읽기 쿼리(`deploy/usage.sql`)만 보내 표 네 개를 �
 | 버전별 | 버전·모델마다 판정 수, p50·p95, LLM p50, 평균 입력·출력 토큰 — 배포·모델 바꾸기 전후 비교 |
 | 사건별 | 시작, 해결, 해결률, 해결한 판의 평균 사용 횟수 |
 
-비용은 아직 `gpt-5-mini` 우선 처리 단가(입력-캐시 × 0.45, 캐시 × 0.045, 출력 × 3.6, 100만 토큰당 달러)로 계산한다. 2026-12-12에 판정 모델을 `gpt-5.4-mini`로 바꾼 뒤의 비용은 실제보다 작게 나온다(모델별 단가 구분은 할 일). 한도 계산은 `application.yml`의 단가를 쓴다. `application.yml`의 단가·예산을 바꾸면 `usage.sql`도 고친다. 방문만 하고 간 사람 수와 페이지 그래프는 Umami(`stats.`)에서 본다. 쿼리를 고치면 `deploy/usage-test.sh`(일회용 postgres 컨테이너, 도커 필요)로 확인한다.
+비용은 아직 `gpt-5-mini` 우선 처리 단가(입력-캐시 × 0.45, 캐시 × 0.045, 출력 × 3.6, 100만 토큰당 달러)로 계산한다. 2026-12-12에 판정 모델을 `gpt-6.1-terra`로 바꾼 뒤의 비용은 실제보다 작게 나온다(모델별 단가 구분은 할 일). 한도 계산은 `application.yml`의 단가를 쓴다. `application.yml`의 단가·예산을 바꾸면 `usage.sql`도 고친다. 방문만 하고 간 사람 수와 페이지 그래프는 Umami(`stats.`)에서 본다. 쿼리를 고치면 `deploy/usage-test.sh`(일회용 postgres 컨테이너, 도커 필요)로 확인한다.
 
 ### 로그와 상태
 

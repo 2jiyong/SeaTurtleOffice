@@ -66,7 +66,7 @@ def test_openai_usage_is_read():
     assert isinstance(result, Completion)
     assert result.data == {"reason": "r", "answer": "YES"}
     assert (result.input_tokens, result.output_tokens, result.cached_tokens) == (5210, 38, 4096)
-    assert result.model == "gpt-5.4-mini"
+    assert result.model == "gpt-6.1-terra"
     assert result.llm_ms >= 0
 
 
@@ -85,7 +85,7 @@ def test_bad_json_error_carries_tokens():
     with pytest.raises(JudgeError) as e:
         asyncio.run(_openai_judge(create).complete(PROMPT))
     assert e.value.metrics["inputTokens"] == 5210
-    assert e.value.metrics["model"] == "gpt-5.4-mini"
+    assert e.value.metrics["model"] == "gpt-6.1-terra"
 
 
 def test_openai_failure_error_has_zero_tokens():

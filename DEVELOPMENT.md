@@ -260,15 +260,17 @@ group by 1;
 
 ## 배포
 
-서버 한 대(EC2 `t4g.small`, 서울, Ubuntu 24.04)에서 `compose.prod.yaml`로 다섯 컨테이너를 띄운다. 이미지는 서버에서 직접 빌드한다. 설계: `docs/superpowers/specs/2026-11-27-deploy-design.md`.
+서버 한 대(EC2 `t4g.small`, 서울, Ubuntu 24.04)에서 `compose.prod.yaml`로 컨테이너를 띄운다. 이미지는 GitHub Actions가 만들어 GHCR(`ghcr.io/2jiyong/seaturtle-*`)에 올리고, 서버는 받기만 한다. 배포는 블루-그린이라 끊기지 않는다. 설계: `docs/superpowers/specs/2026-11-27-deploy-design.md`, `docs/superpowers/specs/2026-12-12-zero-downtime-deploy-design.md`.
 
 ```
 사용자 ─HTTPS─▶ caddy (인증서 자동, IP별 요청 제한)
-                ├ www.seaturtleoffice.site   → 프론트 + /api → backend → ai → OpenAI
+                ├ www.seaturtleoffice.site   → 화면 파일 + /api → backend-<색> → ai-<색> → OpenAI
                 ├ seaturtleoffice.site       → www로 301
                 └ stats.seaturtleoffice.site → umami (방문 통계)
                postgres (게임 DB seaturtle, Umami DB umami)
 ```
+
+백엔드와 AI 서버는 색 묶음 두 개(`backend-blue`/`ai-blue`, `backend-green`/`ai-green`)다. 평소에는 한 묶음만 돌고, 다른 묶음은 꺼진 채 직전 버전으로 남아 있다(되돌리기용). 각 백엔드는 자기 색의 AI 서버만 부른다.
 
 밖으로 열린 포트는 80/443(caddy)과 22(내 IP만)뿐이다. 비밀 값은 서버의 `/opt/seaturtle/.env`에만 있다(틀: `.env.example`).
 
@@ -283,7 +285,7 @@ group by 1;
    - 서버: `docker compose -f compose.prod.yaml up -d umami` (postgres도 함께 뜬다. Caddy는 아직 안 켠다)
    - 내 컴퓨터: `ssh -i ~/.ssh/seaturtle-office.pem -L 3001:127.0.0.1:3001 ubuntu@<고정 IP>` 를 켜 둔 채 `http://localhost:3001` 접속
    - `admin` / `umami`로 들어가 비밀번호를 바꾸고, 웹사이트(`www.seaturtleoffice.site`)를 등록해 ID를 `.env`의 `VITE_UMAMI_WEBSITE_ID`에 넣는다.
-7. `deploy/deploy.sh` (이때 Caddy가 켜지고 인증서를 받는다)
+7. GitHub 저장소의 Actions 변수 `VITE_UMAMI_SRC`, `VITE_UMAMI_WEBSITE_ID`를 등록하고(화면 이미지가 빌드될 때 쓴다), main의 CI가 끝난 뒤 `deploy/deploy.sh` (이때 Caddy가 켜지고 인증서를 받는다). GHCR 패키지 네 개(`seaturtle-backend`, `-ai`, `-web`, `-caddy`)는 공개여야 서버가 로그인 없이 받는다.
 8. 내 컴퓨터에서 `deploy/smoke.sh https://www.seaturtleoffice.site https://seaturtleoffice.site https://stats.seaturtleoffice.site` → 모두 `통과`. 브라우저 개발자 도구에서 `stats…/api/send` 요청 하나를 열어 `url`에 `#/game/…`이 없는지 본다.
 
 DNS에는 A 레코드만 둔다. AAAA(IPv6)를 넣으면 도커가 IPv6 접속을 내부 주소 하나로 바꿔서, IPv6 사용자가 모두 같은 IP 한도·해시를 나눠 쓰게 된다.
@@ -292,13 +294,35 @@ postgres 초기화 스크립트(`deploy/postgres-init/`)는 볼륨이 처음 만
 
 ### 새 버전 올리기
 
-main에 푸시한 뒤 서버에서:
+main에 푸시하면 GitHub Actions(`.github/workflows/ci.yml`)가 테스트를 돌리고, 통과하면 이미지 네 개를 GHCR에 올린다. 그게 끝난 뒤 **내 컴퓨터에서**:
 
 ```bash
-cd /opt/seaturtle && deploy/deploy.sh
+deploy/deploy-remote.sh            # origin/main을 올린다(배포할 커밋과 CI 상태를 먼저 보여 준다)
+deploy/deploy-remote.sh rollback   # 직전 버전으로 되돌린다
+deploy/deploy-remote.sh status     # 지금 운영 중인 색·버전, 컨테이너 상태, 마지막 기록
 ```
 
-`git pull` → 이미지를 하나씩 빌드(2~4분, 그동안 서버가 느리다) → 다시 띄우기 → 옛 이미지·빌드 캐시 정리. 백엔드가 뜨는 10~30초 동안 끊긴다. 시나리오만 바꿔도 같은 명령이다(두 서버가 내용을 시작할 때만 읽어서 늘 다시 띄운다).
+서버의 `deploy/deploy.sh`가 하는 일:
+1. `git pull`, 버전 = 커밋 해시 앞 12자리. 그 버전의 이미지를 받는다. **CI가 아직 안 끝났으면 아무것도 바꾸지 않고 멈춘다.**
+2. 꺼져 있는 색을 새 버전으로 띄우고, 그 백엔드의 `/actuator/health`가 UP이고 판정 서버에 연결될 때까지 기다린다(최대 120초). **준비되지 않으면 운영 중인 색은 그대로 두고 멈춘다.**
+3. 화면 파일을 `.deploy/web/`에 꺼내고, Caddy가 읽는 `.deploy/live/live.caddy`(API를 넘길 색, 화면 버전)를 바꾼 뒤 `caddy reload`. 새 요청부터 새 색으로 간다. reload가 실패하면 원래 색으로 되돌리고 멈춘다.
+4. 옛 색을 끈다. 백엔드가 진행 중인 판정을 끝낸 뒤(최대 35초) 꺼지고, 그다음 AI 서버가 꺼진다.
+5. smoke로 확인하고, 옛 화면 파일(14일)과 이미지를 정리한다.
+
+배포는 서버에서 nohup으로 떼어 돌리므로 SSH가 끊겨도 끝까지 간다. 기록은 서버의 `.deploy/logs/`. 두 배포가 겹치면 뒤의 것이 거절된다.
+시나리오만 바꿔도 같은 명령이다(두 서버가 내용을 시작할 때만 읽는다). 상태 폴더 `.deploy/`는 Caddy가 연결해 쓰므로 운영 중에 지우지 않는다.
+
+**Caddy가 다시 뜨는 경우**: `deploy/caddy/Dockerfile`(Caddy·플러그인 버전)이나 compose의 caddy 설정을 바꾼 배포만 Caddy 컨테이너를 새로 만든다. 이때만 1초 안쪽으로 끊긴다. Caddyfile·점검 안내·화면만 바뀐 배포는 reload라 끊기지 않는다.
+
+**측정(2026-12-12, 로컬, 운영과 기동 시간을 맞춘 조건)**: 배포 중 실패 요청 14건 → 0건, 가장 긴 끊김 15초 → 0초, 20초짜리 판정이 도는 중에 옛 색을 꺼도 그 판정은 끝까지 처리됨. 기록: `.local-reports/deploy/`.
+
+### DB·API 변경 규칙
+
+블루-그린 전환 중에는 옛 버전과 새 버전이 같은 DB를 함께 쓰고, 전환 직후에는 옛 화면이 새 백엔드를 부른다. 그래서:
+- **DB 변경은 옛 버전과 함께 돌아갈 수 있어야 한다.** 칼럼·테이블 추가는 괜찮다. 칼럼 지우기·이름 바꾸기는 배포 두 번으로 나눈다(먼저 코드가 안 쓰게 → 다음 배포에서 지우기). NOT NULL 칼럼은 비어도 되게 추가하고 값을 채운 뒤 제약을 건다.
+- **API 응답에서 필드를 지우거나 뜻을 바꾸는 변경도 두 번으로 나눈다.**
+- 되돌리기(`rollback`)는 DB를 되돌리지 않는다. 고칠 일이 생기면 앞으로 고친다.
+- 정말 호환이 안 되는 큰 변경이면 점검 안내(`deploy/maintenance.sh on`)를 켜고 하는 것도 괜찮다.
 
 ### 점검 안내 켜기·끄기
 
@@ -312,7 +336,7 @@ deploy/maintenance.sh status   # 지금 상태
 ```
 
 켜면 사이트의 모든 요청이 503을 받는다. 화면은 점검 안내 페이지(`deploy/caddy/maintenance.html`), `/api/*`는 `{"detail":"잠시 점검 중입니다…"}`라서 이미 열어 둔 화면에도 그 문장이 뜬다.
-Caddy가 요청마다 `maintenance/on` 파일을 보므로 다시 띄울 필요 없이 바로 바뀐다. 백엔드·AI 서버는 그대로 돈다. 아예 멈추려면 켠 뒤 `docker compose -f compose.prod.yaml stop backend ai`.
+Caddy가 요청마다 `maintenance/on` 파일을 보므로 다시 띄울 필요 없이 바로 바뀐다. 백엔드·AI 서버는 그대로 돈다. 아예 멈추려면 켠 뒤 `dc stop backend-blue ai-blue backend-green ai-green`(`dc`는 아래 "로그와 상태").
 `deploy.sh`로 새 버전을 올려도 점검 안내는 `off` 할 때까지 그대로라, 점검 중에 배포·확인한 뒤 끄면 된다. 통계 주소(`stats.`)는 영향을 받지 않는다.
 
 ### 사용량 보기
@@ -339,14 +363,17 @@ SSH로 서버 DB에 읽기 쿼리(`deploy/usage.sql`)만 보내 표 네 개를 �
 
 ```bash
 cd /opt/seaturtle
-docker compose -f compose.prod.yaml ps
-docker compose -f compose.prod.yaml logs -f --no-log-prefix backend | jq -c 'select(.message)'   # JSON 한 줄씩
-docker compose -f compose.prod.yaml logs --no-log-prefix ai | grep <요청 ID>                       # 두 서버 로그 잇기
+# 배포 상태 파일까지 읽는 compose. 색 묶음의 이미지 태그가 여기 있다.
+dc() { docker compose -f compose.prod.yaml --env-file .env --env-file .deploy/state.env "$@"; }
+cat .deploy/state.env       # LIVE=지금 운영 중인 색, BLUE_VERSION, GREEN_VERSION, CADDY_TAG
+dc ps -a
+dc logs -f --no-log-prefix backend-blue | jq -c 'select(.message)'   # JSON 한 줄씩(운영 중인 색으로)
+dc logs --no-log-prefix ai-blue | grep <요청 ID>                       # 두 서버 로그 잇기
 docker stats --no-stream    # 컨테이너별 CPU·메모리(상한: backend 640m, ai 256m, postgres 384m, umami 320m, caddy 128m)
 free -h; df -h /            # 서버 메모리·디스크
 ```
 
-로그는 컨테이너마다 10MB × 5개까지만 남는다. 오래 비교할 숫자(응답 시간, 토큰)는 `events` 테이블에 있다(위 "자주 쓸 SQL"). DB에 들어가기: `docker compose -f compose.prod.yaml exec postgres psql -U seaturtle`.
+로그는 컨테이너마다 10MB × 5개까지만 남는다. 오래 비교할 숫자(응답 시간, 토큰)는 `events` 테이블에 있다(위 "자주 쓸 SQL"). DB에 들어가기: `dc exec postgres psql -U seaturtle`. 배포 중 두 묶음이 겹치는 동안 메모리를 약 400MB 더 쓴다.
 
 Caddy는 접속 로그를 남기지 않는다(원본 IP가 남지 않게).
 
@@ -362,10 +389,11 @@ scp -i ~/.ssh/seaturtle-office.pem 'ubuntu@www.seaturtleoffice.site:/opt/seaturt
 
 ```bash
 cd /opt/seaturtle
-docker compose -f compose.prod.yaml stop backend umami
-docker compose -f compose.prod.yaml exec -T postgres pg_restore -U seaturtle -d seaturtle --clean --if-exists --single-transaction < /opt/seaturtle-backups/<날짜>-seaturtle.dump
-docker compose -f compose.prod.yaml exec -T postgres pg_restore -U seaturtle -d umami --clean --if-exists --single-transaction < /opt/seaturtle-backups/<날짜>-umami.dump
-docker compose -f compose.prod.yaml start backend umami
+live=$(sed -n 's/^LIVE=//p' .deploy/state.env)   # 지금 운영 중인 색. dc는 위 "로그와 상태"
+dc stop backend-$live umami
+dc exec -T postgres pg_restore -U seaturtle -d seaturtle --clean --if-exists --single-transaction < /opt/seaturtle-backups/<날짜>-seaturtle.dump
+dc exec -T postgres pg_restore -U seaturtle -d umami --clean --if-exists --single-transaction < /opt/seaturtle-backups/<날짜>-umami.dump
+dc start backend-$live umami
 ```
 
 ### 경보
@@ -383,7 +411,7 @@ CPU 크레딧 잔량 직접 보기(내 컴퓨터): `aws cloudwatch get-metric-st
 
 ### 이미지 보안 갱신
 
-`deploy.sh`는 받아 둔 베이스 이미지(JDK, Python, Postgres 등)를 다시 받지 않는다. 한 달에 한 번쯤 `docker compose -f compose.prod.yaml build --pull && deploy/deploy.sh`로 보안 패치를 받는다. Caddy·플러그인·Umami는 버전이 고정돼 있어 올릴 때 파일을 고친다.
+앱 이미지는 CI가 빌드할 때마다 베이스 이미지(JDK, Python, Node)의 최신판을 받는다(`pull: true`). 그래서 보안 패치는 다음 배포에 함께 들어간다. 오래 배포하지 않았으면 Actions에서 main의 CI를 다시 돌린 뒤 배포한다. Postgres·Umami는 서버에서 `dc pull postgres umami && dc up -d postgres umami`(잠깐 끊긴다). Caddy·플러그인·Umami는 버전이 고정돼 있어 올릴 때 파일을 고친다.
 
 ### SSH가 안 될 때
 
@@ -392,13 +420,20 @@ CPU 크레딧 잔량 직접 보기(내 컴퓨터): `aws cloudwatch get-metric-st
 ### 로컬에서 배포 구성 시험
 
 맥(Apple Silicon)은 서버와 같은 arm64라 그대로 시험할 수 있다. 개발 DB와 프로젝트 이름(`sea-turtle-office-prod`)·볼륨이 달라 서로 건드리지 않는다. 80/443 포트를 쓴다.
+`deploy/local.env`는 가짜 판정기를 5초 늦추고(`FAKE_JUDGE_DELAY_MS`), CPU를 묶어(`LOCAL_CPUS=0.65`) 백엔드가 운영처럼 약 12초 걸려 뜨게 한다.
 
 ```bash
 cp deploy/local.env.example deploy/local.env
-docker compose -f compose.prod.yaml --env-file deploy/local.env up -d --build
-deploy/smoke.sh https://www.localhost https://localhost https://stats.localhost --insecure --allow-fake
-docker compose -f compose.prod.yaml --env-file deploy/local.env down -v   # 시험 스택만 지운다
+deploy/build-local.sh                         # 네 이미지를 GHCR 이름·지금 커밋 태그로 빌드
+export ENV_FILE=deploy/local.env NO_GIT_PULL=1 NO_IMAGE_PULL=1
+deploy/deploy.sh                              # 처음엔 blue, 다음엔 green … (로컬 시험에서도 smoke까지 돈다)
+deploy/rollback.sh
+# 끊김 재기: 다른 창에서 탐침을 켜 두고 배포한다. smoke의 요청 제한 검사가 같은 IP의 탐침을 막으므로 SKIP_SMOKE=1
+deploy/probe.sh https://www.localhost --insecure --seconds 120 --judge
+docker compose -f compose.prod.yaml --env-file deploy/local.env --env-file .deploy/state.env down -v && rm -rf .deploy   # 시험 스택만 지운다
 ```
+
+커밋하지 않은 변경을 시험하려면 `build-local.sh` 뒤 `VERSION_OVERRIDE=<그 태그>`로 배포한다.
 
 ## 테스트
 ```bash

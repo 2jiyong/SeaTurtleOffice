@@ -62,6 +62,8 @@ judge_loop() {
 		id=$(grep -o '"id":"[^"]*"' "$work/body.judge_start" | head -1 | cut -d'"' -f4)
 		hit judge POST "/api/games/$id/questions" '{"text":"탐침 질문입니까?"}' || sleep 4
 		hit judge_end DELETE "/api/games/$id"
+		# 판정이 바로 끝나는 환경(지연 없는 가짜 판정기)에서도 한도를 넘지 않게 한 바퀴마다 쉰다.
+		sleep 2
 	done
 }
 

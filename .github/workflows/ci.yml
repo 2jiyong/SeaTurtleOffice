@@ -100,6 +100,8 @@ jobs:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
           platforms: linux/arm64
+          # 베이스 이미지(JDK, Python, Node, Caddy)의 최신판을 받아 보안 패치가 배포에 함께 들어가게 한다.
+          pull: true
           push: true
           tags: ghcr.io/2jiyong/seaturtle-${{ matrix.name }}:${{ steps.tag.outputs.value }}
           labels: org.opencontainers.image.source=https://github.com/2jiyong/SeaTurtleOffice

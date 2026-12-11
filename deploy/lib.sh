@@ -27,8 +27,9 @@ prepare_state_dir() {
 }
 
 # .env(또는 ENV_FILE)와 상태 파일을 함께 읽는다. 셸에 export한 값이 두 파일보다 우선한다.
+# 블루-그린 전 구성의 backend·ai 컨테이너는 cleanup_old_layout이 정리하므로 orphan 경고는 숨긴다.
 compose() {
-	docker compose -f compose.prod.yaml --env-file "${ENV_FILE:-.env}" --env-file "$STATE_FILE" "$@"
+	COMPOSE_IGNORE_ORPHANS=True docker compose -f compose.prod.yaml --env-file "${ENV_FILE:-.env}" --env-file "$STATE_FILE" "$@"
 }
 
 env_file_value() { # 키: ENV_FILE(기본 .env)의 값

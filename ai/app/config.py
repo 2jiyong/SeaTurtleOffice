@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     # 판정 프롬프트에 넣을 최근 질문 수
     history_limit: int = 40
 
+    # 시험용: 가짜 판정기가 이만큼(ms) 기다렸다 답한다. 배포 중 진행 중인 판정이 끝까지 처리되는지 볼 때 쓴다.
+    fake_judge_delay_ms: int = 0
+
 
 @lru_cache
 def get_settings() -> Settings:

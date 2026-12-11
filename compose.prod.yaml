@@ -1,6 +1,10 @@
-# 배포 전체(4단계). 서버에서 deploy/deploy.sh가 이 파일로 빌드하고 띄운다.
-# 값은 같은 폴더의 .env에서 받는다(틀: .env.example). 로컬 시험은 --env-file deploy/local.env.
+# 배포 전체. 서버에서 deploy/deploy.sh가 이 파일로 CI 이미지를 받아 블루-그린으로 띄운다(빌드하지 않는다).
+# 값은 같은 폴더의 .env와 배포 상태 파일 .deploy/state.env에서 받는다(deploy/lib.sh compose). 로컬 시험은 ENV_FILE=deploy/local.env.
 # 개발 DB(compose.yaml, 프로젝트 sea-turtle-office)와 이름·볼륨이 달라 서로 건드리지 않는다.
+#
+# 백엔드와 AI 서버는 색 묶음 두 개(blue, green)다. 평소에는 한 묶음만 돌고 다른 묶음은 꺼져 있다(되돌리기용).
+# 배포는 꺼진 묶음을 새 버전으로 띄우고, 준비되면 Caddy가 그쪽으로 넘어간 뒤 옛 묶음을 끈다(DEVELOPMENT.md "배포").
+# 각 백엔드는 자기 색의 AI 서버만 부른다. 이미지 태그는 색마다 따로다(BLUE_VERSION, GREEN_VERSION).
 name: sea-turtle-office-prod
 
 x-logging: &logging
@@ -9,14 +13,62 @@ x-logging: &logging
     max-size: 10m
     max-file: "5"
 
+x-backend-env: &backend-env
+  DB_URL: jdbc:postgresql://postgres:5432/seaturtle
+  DB_USER: seaturtle
+  DB_PASSWORD: ${POSTGRES_PASSWORD:?}
+  GAME_CONTENT_DIR: /content
+  COOKIE_SECURE: "true"
+  # Caddy가 넘긴 X-Forwarded-For로 실제 접속 IP를 본다(도커 내부망은 Tomcat 기본 신뢰 대역).
+  SERVER_FORWARD_HEADERS_STRATEGY: native
+  LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
+  IP_HASH_SECRET: ${IP_HASH_SECRET:?}
+  JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError
+
+x-backend: &backend
+  volumes:
+    - ./world:/content/world:ro
+    - ./scenarios:/content/scenarios:ro
+  depends_on:
+    postgres:
+      condition: service_healthy
+  mem_limit: 640m
+  # 로컬 시험에서 운영 서버(t4g.small)만큼 느리게 하려고 CPU를 묶는다(deploy/local.env). 운영은 값이 없어 제한 없음.
+  cpus: ${LOCAL_CPUS:-0}
+  # 진행 중 판정을 끝내고 꺼질 시간. 백엔드 종료 대기(35초)보다 길게. 기본 10초면 판정 도중 강제로 꺼질 수 있다.
+  stop_grace_period: 40s
+  restart: unless-stopped
+  logging: *logging
+
+x-ai-env: &ai-env
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  GAME_CONTENT_DIR: /content
+  LOG_FORMAT: json
+  # 로컬 시험용(deploy/local.env). 운영은 진짜 판정기라 쓰이지 않는다.
+  FAKE_JUDGE_DELAY_MS: ${FAKE_JUDGE_DELAY_MS:-0}
+
+x-ai: &ai
+  environment: *ai-env
+  volumes:
+    - ./world:/content/world:ro
+    - ./scenarios:/content/scenarios:ro
+  healthcheck:
+    test: ["CMD", "/app/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+    interval: 30s
+    timeout: 5s
+    retries: 3
+  mem_limit: 256m
+  cpus: ${LOCAL_CPUS:-0}
+  # uvicorn 종료 대기(35초)보다 길게.
+  stop_grace_period: 40s
+  restart: unless-stopped
+  logging: *logging
+
 services:
   caddy:
-    build:
-      context: .
-      dockerfile: deploy/caddy/Dockerfile
-      args:
-        VITE_UMAMI_SRC: ${VITE_UMAMI_SRC:-}
-        VITE_UMAMI_WEBSITE_ID: ${VITE_UMAMI_WEBSITE_ID:-}
+    # 이미지는 Caddy와 요청 제한 플러그인뿐이다. 태그는 deploy/caddy/Dockerfile의 해시(deploy/lib.sh caddy_tag).
+    image: ${IMAGE_PREFIX:-ghcr.io/2jiyong/seaturtle}-caddy:${CADDY_TAG:-none}
+    command: caddy run --config /etc/caddy/conf/Caddyfile --adapter caddyfile
     environment:
       SITE_DOMAIN: ${SITE_DOMAIN:?}
       APEX_DOMAIN: ${APEX_DOMAIN:?}
@@ -28,57 +80,45 @@ services:
     volumes:
       - caddy_data:/data
       - caddy_config:/config
+      # 설정(Caddyfile)과 점검 안내(maintenance.html)는 이미지에 굽지 않는다. 바꾸면 caddy reload로 끊김 없이 반영된다.
+      # 저장소 폴더(deploy/caddy)가 아니라, 배포 스크립트가 검사를 통과한 설정만 옮겨 두는 .deploy/caddy를 연결한다
+      # (git pull이 운영 Caddy의 설정을 먼저 바꾸지 않게, 재부팅 때도 마지막 성공한 설정을 읽게).
+      # 파일 하나가 아니라 폴더를 연결한다. 파일 하나만 연결하면 그 파일을 새로 만들 때 컨테이너 쪽이 옛 파일에 묶인다.
+      - ./.deploy/caddy:/etc/caddy/conf:ro
+      # 지금 운영 중인 색과 화면 버전(deploy/lib.sh write_live가 쓴다)
+      - ./.deploy/live:/etc/caddy/live:ro
+      # 화면 파일. 버전별 폴더와 모든 버전의 assets(deploy/lib.sh extract_web)
+      - ./.deploy/web:/srv/web:ro
       # 점검 스위치. 파일 maintenance/on이 있으면 점검 안내를 띄운다(deploy/maintenance.sh).
       - ./maintenance:/maintenance:ro
-    depends_on: [backend, umami]
+    depends_on: [umami]
     mem_limit: 128m
     restart: unless-stopped
     logging: *logging
 
-  backend:
-    build: backend
+  backend-blue:
+    <<: *backend
+    image: ${IMAGE_PREFIX:-ghcr.io/2jiyong/seaturtle}-backend:${BLUE_VERSION:-none}
     environment:
-      DB_URL: jdbc:postgresql://postgres:5432/seaturtle
-      DB_USER: seaturtle
-      DB_PASSWORD: ${POSTGRES_PASSWORD:?}
-      AI_BASE_URL: http://ai:8000
-      GAME_CONTENT_DIR: /content
-      COOKIE_SECURE: "true"
-      # Caddy가 넘긴 X-Forwarded-For로 실제 접속 IP를 본다(도커 내부망은 Tomcat 기본 신뢰 대역).
-      SERVER_FORWARD_HEADERS_STRATEGY: native
-      LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
-      IP_HASH_SECRET: ${IP_HASH_SECRET:?}
-      APP_VERSION: ${APP_VERSION:-unknown}
-      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError
-    volumes:
-      - ./world:/content/world:ro
-      - ./scenarios:/content/scenarios:ro
-    depends_on:
-      postgres:
-        condition: service_healthy
-      ai:
-        condition: service_started
-    mem_limit: 640m
-    restart: unless-stopped
-    logging: *logging
+      <<: *backend-env
+      AI_BASE_URL: http://ai-blue:8000
+      APP_VERSION: ${BLUE_VERSION:-unknown}
 
-  ai:
-    build: ai
+  ai-blue:
+    <<: *ai
+    image: ${IMAGE_PREFIX:-ghcr.io/2jiyong/seaturtle}-ai:${BLUE_VERSION:-none}
+
+  backend-green:
+    <<: *backend
+    image: ${IMAGE_PREFIX:-ghcr.io/2jiyong/seaturtle}-backend:${GREEN_VERSION:-none}
     environment:
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      GAME_CONTENT_DIR: /content
-      LOG_FORMAT: json
-    volumes:
-      - ./world:/content/world:ro
-      - ./scenarios:/content/scenarios:ro
-    healthcheck:
-      test: ["CMD", "/app/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-    mem_limit: 256m
-    restart: unless-stopped
-    logging: *logging
+      <<: *backend-env
+      AI_BASE_URL: http://ai-green:8000
+      APP_VERSION: ${GREEN_VERSION:-unknown}
+
+  ai-green:
+    <<: *ai
+    image: ${IMAGE_PREFIX:-ghcr.io/2jiyong/seaturtle}-ai:${GREEN_VERSION:-none}
 
   postgres:
     image: postgres:17

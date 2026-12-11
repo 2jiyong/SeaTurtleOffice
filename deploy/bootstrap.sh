@@ -22,7 +22,7 @@ if ! command -v docker > /dev/null; then
 fi
 usermod -aG docker "$APP_USER"
 
-# 스왑 2GB: 서버에서 빌드할 때 메모리(2GB)가 모자라지 않게
+# 스왑 2GB: 배포 중 두 묶음이 잠깐 겹칠 때 메모리(2GB)가 모자라지 않게
 if [[ ! -f /swapfile ]]; then
 	fallocate -l 2G /swapfile
 	chmod 600 /swapfile

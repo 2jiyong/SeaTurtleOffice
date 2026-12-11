@@ -1,13 +1,15 @@
+import asyncio
+import time
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.content import ContentRepository, parse_keywords
-from app.judges import Completion
+from app.judges import Completion, FakeJudge, make_judge
 from app.main import app
-from app.prompts import ANSWERS, GUESS_RULES, GUESS_SCHEMA, QUESTION_RULES, QUESTION_SCHEMA, HistoryItem, JudgePrompts
+from app.prompts import ANSWERS, GUESS_RULES, GUESS_SCHEMA, QUESTION_RULES, QUESTION_SCHEMA, HistoryItem, JudgePrompts, Prompt
 
 CODES = ["YES", "NO", "PARTIAL_SOME", "PARTIAL_CONDITION", "IRRELEVANT_UNRELATED",
          "IRRELEVANT_UNDECIDED", "INVALID_FORM", "INVALID_TRUTH", "INVALID_RULE"]
@@ -337,3 +339,16 @@ def test_background_goes_into_case(content):
     case = prompt[prompt.index("\n<사건>\n"):prompt.index("\n</사건>\n")]
     assert case.index("## [사건 정보]") < case.index("## [배경]") < case.index("## [힌트]")
     assert s.background in case
+
+
+def test_fake_judge_waits_for_delay():
+    judge = FakeJudge(delay_ms=200)
+    prompt = Prompt("s", "u", "question_judgement", QUESTION_SCHEMA)
+    started = time.perf_counter()
+    asyncio.run(judge.complete(prompt))
+    assert time.perf_counter() - started >= 0.2
+
+
+def test_make_judge_passes_fake_delay():
+    settings = Settings(llm_provider="fake", fake_judge_delay_ms=150)
+    assert make_judge(settings).delay_ms == 150

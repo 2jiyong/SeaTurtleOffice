@@ -1,6 +1,9 @@
 spring:
   application:
     name: sea-turtle-office
+  lifecycle:
+    # 판정 제한(judge.timeout 28초)보다 길게 기다려 진행 중 판정을 끝낸다. compose stop_grace_period(40초)보다 짧게.
+    timeout-per-shutdown-phase: 35s
   # 배포에서는 환경 변수로 넘긴다. bootRun에서는 docker compose 연결 정보가 이 값을 덮어쓴다.
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5433/seaturtle}
@@ -17,6 +20,15 @@ spring:
 
 server:
   port: 8080
+  # 꺼질 때 새 요청은 받지 않고 진행 중인 요청(판정)을 끝낸 뒤 꺼진다. 블루-그린 배포에서 옛 묶음을 끌 때 쓴다.
+  shutdown: graceful
+
+# 배포 스크립트가 새 묶음의 준비를 이 주소(/actuator/health)로 본다. Caddy는 /api/*만 넘기므로 밖에서는 안 보인다.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
 
 game:
   # scenarios/가 있는 저장소 루트. backend/에서 실행하면 ".."이다.

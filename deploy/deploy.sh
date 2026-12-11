@@ -37,18 +37,19 @@ TARGET=$(other_color "$LIVE")
 # 이미 운영 중인 버전을 다시 올리면 반대 색(직전 정상 버전)을 덮어써 되돌릴 곳이 사라진다. 확인만 하고 끝낸다.
 if [[ $VERSION == "$LIVE_VERSION" && -z ${FORCE:-} ]]; then
 	echo "${VERSION}은 이미 운영 중입니다($LIVE). 확인만 합니다. 반대 색에 다시 올리려면 FORCE=1."
-	# 운영 색이 꺼져 있으면(점검 중에 멈춘 경우 등) 켜고 준비를 확인한다.
-	compose up -d --no-deps "ai-$LIVE" "backend-$LIVE"
+	# 운영 색이 꺼져 있으면(점검 중에 멈춘 경우 등) 켜고 준비를 확인한다. 도는 컨테이너는 다시 만들지 않는다(start).
+	compose start "ai-$LIVE" "backend-$LIVE" > /dev/null 2>&1 || true
 	if ! wait_ready "$LIVE"; then
 		echo "운영 중인 ${LIVE}가 준비되지 않았습니다." >&2
 		compose logs --tail 50 "backend-$LIVE" >&2 || true
 		exit 1
 	fi
 	# 전환 직후 중단된 배포였다면 옛 색이 아직 돌고 있다. 마저 끈다.
-	if [[ -n $(compose ps -q "backend-$TARGET" 2> /dev/null) ]]; then
+	if [[ -n $(compose ps -q "backend-$TARGET" "ai-$TARGET" 2> /dev/null) ]]; then
 		echo "${TARGET}가 아직 돌고 있어 끕니다(중단된 배포의 마무리)."
 		stop_color "$TARGET"
 	fi
+	cleanup_old_layout
 	if [[ -z ${SKIP_SMOKE:-} ]] && ! run_smoke; then
 		echo "확인(smoke)이 실패했습니다. 되돌리려면 deploy/rollback.sh" >&2
 		exit 1

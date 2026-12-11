@@ -303,7 +303,7 @@ deploy/deploy-remote.sh status     # 지금 운영 중인 색·버전, 컨테이
 
 서버에서 `git pull` 뒤 그 새 `deploy/deploy.sh`가 하는 일:
 1. 버전 = 커밋 해시 앞 12자리(내 컴퓨터에서 확인한 커밋과 다르면 멈춘다). 그 버전의 이미지를 받는다. **CI가 아직 안 끝났으면 아무것도 바꾸지 않고 멈춘다.** 지금 운영 중인 색은 Caddy에 직접 묻는다.
-2. 꺼져 있는 색을 새 버전으로 띄우고, 그 백엔드의 `/actuator/health`가 UP이고 진짜 판정기(OpenAI)에 연결될 때까지 기다린다(최대 120초). **준비되지 않으면 운영 중인 색은 그대로 두고 멈춘다.**
+2. 꺼져 있는 색을 새 버전으로 띄우고, 그 백엔드의 `/actuator/health`가 UP이고, AI 서버에 연결되며 그 AI 서버가 가짜가 아닌 OpenAI 판정기로 떠 있을 때까지 기다린다(최대 120초). OpenAI 키가 유효한지는 보지 않는다(키를 바꿨으면 배포 뒤 게임에서 질문을 하나 해 본다). **준비되지 않으면 운영 중인 색은 그대로 두고 멈춘다.**
 3. 화면 파일을 `.deploy/web/`에 꺼내고, Caddy가 읽는 `.deploy/live/live.caddy`(API를 넘길 색, 화면 버전)를 바꾼다. 저장소의 Caddy 설정(`deploy/caddy/Caddyfile`, `maintenance.html`)을 `.deploy/caddy/`로 옮겨 새 Caddy 이미지로 검사(`caddy validate`)한 뒤 `caddy reload`. 새 요청부터 새 색으로 간다. 검사·reload가 실패하면 설정과 색을 직전 것으로 되돌리고 멈춘다.
 4. 옛 색을 끈다. 백엔드가 진행 중인 판정을 끝낸 뒤(최대 35초) 꺼지고, 그다음 AI 서버가 꺼진다.
 5. smoke로 확인하고, 옛 화면 파일(14일)과 이미지를 정리한다.

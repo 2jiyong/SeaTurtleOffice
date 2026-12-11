@@ -281,7 +281,11 @@ recover_caddy() { # 운영색 운영버전 직전caddy태그 대상색
 			echo "Caddy가 응답하지 않는데 되돌릴 직전 이미지가 없습니다. 직접 확인하세요." >&2
 		fi
 	fi
-	[[ $(running_color) != "$4" ]]
+	# 조회가 안 되면(빈 값) 안전하다고 보지 않는다.
+	local now
+	caddy_alive || return 1
+	now=$(running_color)
+	[[ $now != "$4" && ( -n $now || $1 == none ) ]]
 }
 
 # 지금 운영 색(LIVE)을 정한다. 상태 파일보다 Caddy가 실제로 넘기는 색이 진실이다.

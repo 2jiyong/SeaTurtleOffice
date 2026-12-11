@@ -245,8 +245,8 @@ from events group by 1 order by 1;
 
 ```sql
 -- 오늘(한국 시간) 쓴 판정 비용(달러)
-select sum((coalesce(input_tokens,0) - coalesce(cached_tokens,0)) * 0.45
-         + coalesce(cached_tokens,0) * 0.045 + coalesce(output_tokens,0) * 3.6) / 1e6 usd
+select sum((coalesce(input_tokens,0) - coalesce(cached_tokens,0)) * 1.5
+         + coalesce(cached_tokens,0) * 0.15 + coalesce(output_tokens,0) * 9.0) / 1e6 usd
 from events
 where type in ('question_asked', 'guess_submitted') and outcome <> 'limited'
   and at >= date_trunc('day', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul';
@@ -333,7 +333,7 @@ SSH로 서버 DB에 읽기 쿼리(`deploy/usage.sql`)만 보내 표 네 개를 �
 | 버전별 | 버전·모델마다 판정 수, p50·p95, LLM p50, 평균 입력·출력 토큰 — 배포·모델 바꾸기 전후 비교 |
 | 사건별 | 시작, 해결, 해결률, 해결한 판의 평균 사용 횟수 |
 
-비용은 한도와 같은 식(입력-캐시 × 0.45, 캐시 × 0.045, 출력 × 3.6, 100만 토큰당 달러, 우선 처리)이다. `application.yml`의 단가·예산을 바꾸면 `usage.sql`도 고친다. 방문만 하고 간 사람 수와 페이지 그래프는 Umami(`stats.`)에서 본다. 쿼리를 고치면 `deploy/usage-test.sh`(일회용 postgres 컨테이너, 도커 필요)로 확인한다.
+비용은 한도와 같은 식(입력-캐시 × 1.5, 캐시 × 0.15, 출력 × 9.0, 100만 토큰당 달러, `gpt-5.4-mini` 우선 처리)이다. `application.yml`의 단가·예산을 바꾸면 `usage.sql`도 고친다. 방문만 하고 간 사람 수와 페이지 그래프는 Umami(`stats.`)에서 본다. 쿼리를 고치면 `deploy/usage-test.sh`(일회용 postgres 컨테이너, 도커 필요)로 확인한다.
 
 ### 로그와 상태
 

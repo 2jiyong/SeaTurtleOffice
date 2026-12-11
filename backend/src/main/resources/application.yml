@@ -40,11 +40,11 @@ limits:
   # 서버 전체 동시 판정 상한. 넘으면 503(잠시 뒤 다시).
   max-in-flight: ${LIMIT_MAX_IN_FLIGHT:20}
   zone: Asia/Seoul
-  # 우선 처리(service_tier priority, Fast mode) 단가 = 표준(1.0 / 0.05 / 5.0)의 2배. AI 서버 openai_service_tier와 맞춘다.
+  # 표준 처리 단가. AI 서버 openai_service_tier와 맞춘다(priority로 바꾸면 2배인 2.0 / 0.1 / 10.0).
   price:
-    input: 2.0
-    cached-input: 0.1
-    output: 10.0
+    input: 1.0
+    cached-input: 0.05
+    output: 5.0
 
 # 개발 로그에도 요청 ID를 찍는다. 배포에서는 LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs로 JSON 한 줄(MDC와 키가 함께 나간다).
 logging:

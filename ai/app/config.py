@@ -28,9 +28,9 @@ class Settings(BaseSettings):
     openai_timeout: float = 12.0
     openai_max_retries: int = 1
 
-    # OpenAI 처리 등급. priority(Fast mode)는 같은 추론을 더 빨리 돌려 질문 판정이 약 5초 → 2.4초가 된다(2026-11-28 측정).
-    # 단가는 표준의 2배(gpt-6.1-terra)라 backend limits.price도 같은 등급 단가로 맞춘다. 비우면 보내지 않는다(표준).
-    openai_service_tier: str = "priority"
+    # OpenAI 처리 등급. 기본은 비워 표준 처리로 보낸다. gpt-6.1-terra low는 표준 처리로도 질문 판정이 약 3초다
+    # (2026-12-12 측정: 우선 2.5초, 표준 3.1초). priority(Fast mode)는 단가가 2배라 backend limits.price도 같은 등급 단가로 맞춘다.
+    openai_service_tier: str = ""
 
     # text: 사람이 읽는 한 줄(개발), json: JSON 한 줄(배포)
     log_format: str = "text"

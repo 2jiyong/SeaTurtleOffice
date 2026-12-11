@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     llm_provider: str = "auto"
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
-    openai_model: str = "gpt-5-mini"
+    openai_model: str = "gpt-5.4-mini"
     # AI가 생각하는 양. 추론 모델에만 보낸다. 비우면 보내지 않는다.
     # 둘 다 low(질문 ≈ 3초, 추리 채점 ≈ 3~7초). minimal(≈ 2초)은 판정 규칙을 잘 따르지 못해 운영 질문 재판정에서 오답이 많았다(2026-11-27).
     openai_question_reasoning_effort: str = "low"

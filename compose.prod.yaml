@@ -59,6 +59,8 @@ services:
       ai:
         condition: service_started
     mem_limit: 640m
+    # 로컬 시험에서 운영 서버(t4g.small)만큼 느리게 하려고 CPU를 묶는다(deploy/local.env). 운영은 0 = 제한 없음.
+    cpus: ${LOCAL_CPUS:-0}
     restart: unless-stopped
     logging: *logging
 
@@ -68,6 +70,8 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GAME_CONTENT_DIR: /content
       LOG_FORMAT: json
+      # 로컬 시험용(deploy/local.env). 운영은 진짜 판정기라 쓰이지 않는다.
+      FAKE_JUDGE_DELAY_MS: ${FAKE_JUDGE_DELAY_MS:-0}
     volumes:
       - ./world:/content/world:ro
       - ./scenarios:/content/scenarios:ro
@@ -77,6 +81,7 @@ services:
       timeout: 5s
       retries: 3
     mem_limit: 256m
+    cpus: ${LOCAL_CPUS:-0}
     restart: unless-stopped
     logging: *logging
 

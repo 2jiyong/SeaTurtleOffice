@@ -203,10 +203,10 @@ class GameFlowTests {
 		assertThat(judge.histories.getLast())
 				.containsExactly(new Judge.HistoryEntry("명제 질문", Answer.YES, "명제 질문의 명제"));
 
-		// 판이 끝나면 질문의 판정 근거는 결과 화면에 보낸다. 추리의 채점 근거는 그래도 보내지 않는다.
+		// 판이 끝나면 질문의 판정 근거와 추리의 채점 근거를 결과 화면에 보낸다.
 		mvc.perform(post("/api/games/" + game.id() + "/give-up"))
 				.andExpect(jsonPath("$.questions[0].reason").value("비밀 근거"))
-				.andExpect(jsonPath("$.guesses[0].reason").doesNotExist());
+				.andExpect(jsonPath("$.guesses[0].reason").value("비밀 채점 근거"));
 	}
 
 	@Test
@@ -234,14 +234,14 @@ class GameFlowTests {
 	}
 
 	@Test
-	void allKeywordsButWrongStoryIsNotSolved() {
+	void allKeywordsSolveEvenIfStoryIsOff() {
+		// 이야기 판정은 정답에 쓰지 않는다. 핵심 키워드를 모두 맞히면 이야기가 어긋나도 정답이다.
 		var game = games.start(client, "boys-order").game();
 		games.guess(client, game.id(), "어긋난 이야기");
 		var after = reload(game);
-		assertThat(after.status()).isEqualTo(GameStatus.PLAYING);
-		assertThat(after.guesses().getLast().correct()).isFalse();
-		assertThat(after.guesses().getLast().closeness()).isEqualTo(Closeness.ONE_SHORT);
-		assertThat(after.used()).isEqualTo(Game.GUESS_COST);
+		assertThat(after.status()).isEqualTo(GameStatus.SOLVED);
+		assertThat(after.guesses().getLast().correct()).isTrue();
+		assertThat(after.guesses().getLast().closeness()).isEqualTo(Closeness.CORRECT);
 	}
 
 	@Test

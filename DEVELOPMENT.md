@@ -71,9 +71,9 @@ cd frontend && npm install && npm run dev
 |---|---|---|
 | `LLM_PROVIDER` | `auto` | `auto`(키가 있으면 openai), `openai`, `fake` |
 | `OPENAI_API_KEY` | | |
-| `OPENAI_MODEL` | `gpt-5-mini` | |
+| `OPENAI_MODEL` | `gpt-6.1-terra` | |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | OpenAI 호환 서버도 쓸 수 있다 |
-| `OPENAI_QUESTION_REASONING_EFFORT` | `low` | 질문 판정에서 AI가 생각하는 양(약 3초). `minimal`(약 2초)은 판정 규칙을 잘 따르지 못한다. 추론 모델이 아니면 빈 값으로 둔다 |
+| `OPENAI_QUESTION_REASONING_EFFORT` | `low` | 질문 판정에서 AI가 생각하는 양. 새 모델(`gpt-6.1-terra` 등)은 `minimal`을 받지 않으므로 예전에 `minimal`로 적어 둔 `.env`는 지우거나 `low`로 바꾼다. 추론 모델이 아니면 빈 값으로 둔다 |
 | `OPENAI_GUESS_REASONING_EFFORT` | `low` | 추리 채점에서 AI가 생각하는 양. 꼼꼼하게(약 3초) |
 | `HISTORY_LIMIT` | `40` | 프롬프트에 넣을 최근 질문 수 |
 | `OPENAI_TIMEOUT` | `12` | OpenAI 요청 하나를 기다리는 시간(초) |
@@ -160,15 +160,14 @@ cd frontend && npm install && npm run dev
   모든 질문은 이 사건에 대한 질문으로 읽는다. 진상에 없는 일은 일어나지 않은 것으로 답하고, 진상이 정하지 않은 세부만 `IRRELEVANT_UNDECIDED`, 사건에 나오지 않는 대상의 성질은 `IRRELEVANT_UNRELATED`다(자세한 규칙은 `QUESTION_RULES`).
   판정 메모의 "예 / 아니오 / 일부만 맞다 / 조건이 붙으면 예다 / 상관없음 / 정해지지 않음"은 `YES` / `NO` / `PARTIAL_SOME` / `PARTIAL_CONDITION` / `IRRELEVANT_*` / `IRRELEVANT_UNDECIDED`로 읽는다. 예전 말 "예로 볼 수 있다"는 `PARTIAL_*`다.
 - 명제와 판정 근거: AI는 질문을 평서문 명제 하나로 바꿔 쓴 뒤(부정은 부정 그대로, 질문에 없는 말은 넣지 않는다) 그 명제를 판정한다. 명제(`proposition`)는 답 아래에 작게 보인다(반려는 없음). 다음 판정의 앞 질문 기록에도 함께 간다.
-  판정 근거(`reason`, 질문·추리 모두)는 `game_entries.reason`에 남는다. 진상이 담겨 있어 게임 중 API 응답에는 넣지 않는다. 질문의 근거만 판이 끝난 뒤 `QuestionView.reason`으로 보내 결과 화면 기록 탭에 보여 준다. 추리의 채점 근거(`GuessView`)는 끝난 뒤에도 보내지 않는다.
-- 정답 제출: 답안 하나가 시나리오의 **핵심 키워드**를 모두 충족하고 **이야기 판정**(`story`)도 참이면 정답이다(형식은 `scenarios/README.md`). 키워드는 뜻으로 판정하고, 세계관 용어를 낱말 그대로 요구하지 않는다.
+  판정 근거(`reason`, 질문·추리 모두)는 `game_entries.reason`에 남는다. 진상이 담겨 있어 게임 중 API 응답에는 넣지 않는다. 판이 끝난 뒤 질문은 `QuestionView.reason`, 추리는 `GuessView.reason`으로 보내 결과 화면 기록 탭에 보여 준다.
+- 정답 제출: 답안 하나가 시나리오의 **핵심 키워드**를 모두 충족하면 정답이다(형식은 `scenarios/README.md`). **이야기 판정**(`story`)은 기록(`events.detail`)에만 남기고 정답에는 쓰지 않는다(2026-12-12부터). 키워드는 뜻으로 판정하고, 세계관 용어를 낱말 그대로 요구하지 않는다.
   - 이야기 판정: AI가 답안 전체를 진상과 견준다. 단어만 늘어놓았거나, 진상의 주요 사실(누가, 무엇을, 왜)과 어긋나거나, 키워드 사이를 다른 이유로 이으면 거짓이다. 진상의 세부가 빠진 것은 괜찮다.
-  - 핵심은 다 맞혔는데 이야기가 거짓이면 핵심 하나가 모자랄 때와 같은 답("거의 다 왔구나.")을 보여 준다. 무엇이 틀렸는지는 알리지 않는다.
   - `story`를 보내지 않는 예전 AI 서버와 만나면 판정 오류로 끝낸다(사용 횟수를 쓰지 않음). 두 서버를 모두 다시 켜면 된다.
-  오답이면 빠진 핵심 개수에 따라 응시자의 한마디를 보여 준다(1개: "거의 다 왔구나.", 2개: "아직 부족하구나.", 3개 이상: "아직 멀었단다."). 한마디 아래에는 그 추리에서 맞힌 핵심 개수와 맞힌 키워드 이름을 보여 준다(못 맞힌 칸은 `???`). 빠진 키워드의 이름과 설명은 백엔드가 보내지 않는다(`GuessView.matched`에는 맞힌 이름만 담는다). 핵심을 모두 맞혔는데 이야기가 진상과 어긋나 틀리면 "핵심 키워드는 모두 담겼지만, 이야기가 진상과 맞지 않습니다."를 붙인다. AI는 키워드 번호만 판정한다.
+  오답이면 빠진 핵심 개수에 따라 응시자의 한마디를 보여 준다(1개: "거의 다 왔구나.", 2개: "아직 부족하구나.", 3개 이상: "아직 멀었단다."). 한마디 아래에는 그 추리에서 맞힌 핵심 개수와 맞힌 키워드 이름을 보여 준다(못 맞힌 칸은 `???`). 빠진 키워드의 이름과 설명은 백엔드가 보내지 않는다(`GuessView.matched`에는 맞힌 이름만 담는다). 예전(2026-12-12 전) 기록 중 핵심을 모두 맞혔는데 이야기가 어긋나 틀린 추리에는 "핵심 키워드는 모두 담겼지만, 이야기가 진상과 맞지 않습니다."를 붙인다. AI는 키워드 번호만 판정한다.
 - 보너스: 시나리오의 **보너스 키워드**(곁가지 1~2개)도 추리마다 판정해 모아 두고, 게임이 끝날 때 진상 공개에서만 보여 준다. 정답 여부와는 상관없다.
 - 맞힌 핵심: 추리마다 맞힌 핵심 키워드 번호도 모아 두고(`Game.keywordFound`), 게임이 끝나면 진상 공개의 `keywords[].found`로 보낸다. 결과 페이지는 밝힌 핵심과 맞힌 보너스를 초록 카드로 보여 준다. 게임 중에는 보내지 않는다.
-- 판정은 JSON 스키마로 받으므로 자유 문장이 플레이어에게 새지 않는다. 판정 근거(`reason`)는 게임 중에는 플레이어에게 보이지 않는다(질문의 근거만 끝난 판의 결과 화면에 보인다).
+- 판정은 JSON 스키마로 받으므로 자유 문장이 플레이어에게 새지 않는다. 판정 근거(`reason`)는 게임 중에는 플레이어에게 보이지 않는다(질문·추리의 근거 모두 끝난 판의 결과 화면에만 보인다).
 
 ## 로그와 이벤트
 판정 시간과 토큰, 게임의 주요 사건은 DB의 `events` 테이블에 영구로 남는다(게임 판과 따로, 초기화해도 남는다). 사람이 읽는 로그는 두 서버의 콘솔에 남는다.
@@ -232,7 +231,7 @@ from events group by 1 order by 1;
 | 서버 전체 동시 판정 | 20건 | `LIMIT_MAX_IN_FLIGHT` | 503 "응시자가 다른 교신으로 바쁩니다. 잠시 뒤 다시 시도해 주세요." |
 
 - 0 이하로 두면 그 검사를 끈다. 힌트·포기·조회·초기화는 막지 않는다. 판정이 실패한 요청(`judge_error`, `timeout`, `conflict`)도 센다. `limited`는 세지 않는다.
-- 비용 = `(입력 − 캐시) × 0.45 + 캐시 × 0.045 + 출력 × 3.6`(100만 토큰당 달러, `gpt-5-mini` 우선 처리). AI 서버는 기본으로 `service_tier: priority`(Fast mode)를 보낸다(`OPENAI_SERVICE_TIER`, 비우면 표준 처리이고 단가는 0.25 / 0.025 / 2.0). 모델이나 처리 등급을 바꾸면 `application.yml`의 `limits.price`와 `deploy/usage.sql`을 함께 고친다.
+- 비용 = `(입력 − 캐시) × 1.0 + 캐시 × 0.05 + 출력 × 5.0`(100만 토큰당 달러, `gpt-6.1-terra` 표준 처리). AI 서버는 기본으로 `service_tier`를 보내지 않는다(표준 처리). `OPENAI_SERVICE_TIER=priority`(Fast mode)로 하면 질문 판정이 0.5초쯤 빨라지고 단가는 2배(2.0 / 0.1 / 10.0)다(2026-12-12 측정). `gpt-5-mini`는 2026-12-11에 OpenAI 지원이 끝나 OpenAI가 후속으로 권한 `gpt-6.1-terra`로 바꿨다. 모델이나 처리 등급을 바꾸면 `application.yml`의 `limits.price`와 `deploy/usage.sql`을 함께 고친다.
   **하루 도중에 단가를 바꾸면 오늘 쓴 토큰 전체에 새 단가가 적용된다**(이벤트에 단가를 남기지 않는다). 모델은 자정 무렵에 바꾸는 편이 낫다.
 - 한도는 판정이 끝난 뒤 기록되는 이벤트로 센다. 한도 직전에 요청이 몰리면 그 순간 판정 중인 만큼(최대 `LIMIT_MAX_IN_FLIGHT`건) 넘을 수 있다.
 - 시간 초과로 응답을 잃은 판정과 OpenAI 자동 재시도 1회의 토큰은 예산에 들어가지 않는다(드물다). 최종 안전망은 OpenAI 충전 잔액이다.
@@ -245,8 +244,8 @@ from events group by 1 order by 1;
 
 ```sql
 -- 오늘(한국 시간) 쓴 판정 비용(달러)
-select sum((coalesce(input_tokens,0) - coalesce(cached_tokens,0)) * 0.45
-         + coalesce(cached_tokens,0) * 0.045 + coalesce(output_tokens,0) * 3.6) / 1e6 usd
+select sum((coalesce(input_tokens,0) - coalesce(cached_tokens,0)) * 1.0
+         + coalesce(cached_tokens,0) * 0.05 + coalesce(output_tokens,0) * 5.0) / 1e6 usd
 from events
 where type in ('question_asked', 'guess_submitted') and outcome <> 'limited'
   and at >= date_trunc('day', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul';
@@ -361,7 +360,7 @@ SSH로 서버 DB에 읽기 쿼리(`deploy/usage.sql`)만 보내 표 네 개를 �
 | 버전별 | 버전·모델마다 판정 수, p50·p95, LLM p50, 평균 입력·출력 토큰 — 배포·모델 바꾸기 전후 비교 |
 | 사건별 | 시작, 해결, 해결률, 해결한 판의 평균 사용 횟수 |
 
-비용은 한도와 같은 식(입력-캐시 × 0.45, 캐시 × 0.045, 출력 × 3.6, 100만 토큰당 달러, 우선 처리)이다. `application.yml`의 단가·예산을 바꾸면 `usage.sql`도 고친다. 방문만 하고 간 사람 수와 페이지 그래프는 Umami(`stats.`)에서 본다. 쿼리를 고치면 `deploy/usage-test.sh`(일회용 postgres 컨테이너, 도커 필요)로 확인한다.
+비용은 아직 `gpt-5-mini` 우선 처리 단가(입력-캐시 × 0.45, 캐시 × 0.045, 출력 × 3.6, 100만 토큰당 달러)로 계산한다. 2026-12-12에 판정 모델을 `gpt-6.1-terra`로 바꾼 뒤의 비용은 실제보다 작게 나온다(모델별 단가 구분은 할 일). 한도 계산은 `application.yml`의 단가를 쓴다. `application.yml`의 단가·예산을 바꾸면 `usage.sql`도 고친다. 방문만 하고 간 사람 수와 페이지 그래프는 Umami(`stats.`)에서 본다. 쿼리를 고치면 `deploy/usage-test.sh`(일회용 postgres 컨테이너, 도커 필요)로 확인한다.
 
 ### 로그와 상태
 

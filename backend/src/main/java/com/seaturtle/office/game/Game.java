@@ -236,7 +236,7 @@ public class Game {
 		return record;
 	}
 
-	/** story: 답안 전체가 진상과 맞는 이야기인가. 정답은 핵심을 모두 맞히고 이야기도 맞아야 한다. */
+	/** story: 답안 전체가 진상과 맞는 이야기인가. 기록에만 남기고 정답에는 쓰지 않는다(핵심을 모두 맞히면 정답). */
 	public GuessRecord addGuess(String text, List<Integer> matched, List<Integer> bonus, boolean story) {
 		return addGuess(text, matched, bonus, story, null);
 	}
@@ -260,8 +260,8 @@ public class Game {
 		keywordFound.addAll(hit);
 		bonus.stream().filter(n -> n >= 1 && n <= scenario.bonuses().size()).forEach(bonusFound::add);
 		boolean allHit = total > 0 && hit.size() == total;
-		boolean correct = allHit && story;
-		// 핵심은 다 맞혔는데 이야기가 어긋나면 "하나 모자람"과 같은 답을 준다(무엇이 틀렸는지는 알리지 않는다).
+		// 2026-12-12부터 이야기 판정(story)은 정답에 쓰지 않는다. 핵심 키워드를 모두 맞히면 정답이다.
+		boolean correct = allHit;
 		var closeness = correct ? Closeness.CORRECT : Closeness.of(Math.max(1, total - hit.size()));
 		List<String> names = hit.stream().map(n -> scenario.keywords().get(n - 1).name()).toList();
 		var record = keepNames ? new GuessRecord(++seq, text, correct, closeness, names, total, reason)

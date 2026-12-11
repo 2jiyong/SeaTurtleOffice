@@ -234,14 +234,14 @@ class GameFlowTests {
 	}
 
 	@Test
-	void allKeywordsButWrongStoryIsNotSolved() {
+	void allKeywordsSolveEvenIfStoryIsOff() {
+		// 이야기 판정은 정답에 쓰지 않는다. 핵심 키워드를 모두 맞히면 이야기가 어긋나도 정답이다.
 		var game = games.start(client, "boys-order").game();
 		games.guess(client, game.id(), "어긋난 이야기");
 		var after = reload(game);
-		assertThat(after.status()).isEqualTo(GameStatus.PLAYING);
-		assertThat(after.guesses().getLast().correct()).isFalse();
-		assertThat(after.guesses().getLast().closeness()).isEqualTo(Closeness.ONE_SHORT);
-		assertThat(after.used()).isEqualTo(Game.GUESS_COST);
+		assertThat(after.status()).isEqualTo(GameStatus.SOLVED);
+		assertThat(after.guesses().getLast().correct()).isTrue();
+		assertThat(after.guesses().getLast().closeness()).isEqualTo(Closeness.CORRECT);
 	}
 
 	@Test

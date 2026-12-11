@@ -5,7 +5,7 @@ difficulty: hard
 era: [ruina-era]
 works: [ruina]
 uses: [syndicate.fingers, syndicate.fingers.thumb, syndicate.fingers.thumb.etiquette, syndicate.fingers.thumb.ranks, concept.taboo.city-taboos.resurrection, syndicate.fingers.index, syndicate.fingers.index.history]
-updated: 2026-12-01
+updated: 2026-12-12
 ---
 
 ## 문제
@@ -69,8 +69,8 @@ updated: 2026-12-01
    - 인정: 죽은 아빠를 살려 내라고 했다, 아빠를 되살려 달라고 했다, 아빠를 살려 달라고 울었다, 부모님을 살려 달라고 했다
    - 불인정: 손목을 자르라고 했다, 복수해 달라고 했다, 아빠를 찾아 달라고 했다, 아버지를 구해달라고 했다, 불가능한 부탁을 했다(무엇을 부탁했는지 없음)
 3. **엄지의 규율**: 엄지에서는 상급자의 지시를 해내지 못한 하급자가 손목을 잃는다. 그래서 남자들은 스스로 손목을 잘랐다.
-   - 들어가야 할 것: 상급자의 지시를 해내지 못하면 손목을 잃는 규율이라 스스로 잘랐다
-   - 인정: 엄지에서는 지시를 못 지키면 손목을 자른다, 엄지 규율대로 스스로 잘랐다
+   - 들어가야 할 것: 지시를 이행하지 못해 스스로 손목을 잘랐다(상급자의 지시를 해내지 못하면 손목을 잃는 엄지의 규율)
+   - 인정: 지시를 이행하지 못해 손목을 잘랐다, 명령을 지키지 못해 스스로 손목을 잘랐다, 엄지에서는 지시를 못 지키면 손목을 자른다, 엄지 규율대로 스스로 잘랐다
    - 불인정: 꼬마가 자르라고 시켰다
 
 ## 보너스 키워드

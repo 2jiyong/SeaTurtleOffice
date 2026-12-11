@@ -65,6 +65,8 @@ export interface GuessRecord {
   matched?: string[] | null
   /** 이 추리를 낼 때의 핵심 키워드 개수(분모). 시나리오가 나중에 바뀌어도 그대로다. 이 기능 이전 추리는 null. */
   total?: number | null
+  /** 채점 근거. 진상이 담겨 있어 끝난 판에만 온다(진행 중은 null) */
+  reason?: string | null
 }
 
 export interface Reveal {

@@ -158,6 +158,13 @@ describe('결과 페이지 탭', () => {
     expect(screen.getByText('진상의 근거 문장')).toBeTruthy()
   })
 
+  it('기록 탭은 추리마다 판정 근거를 보여 준다', async () => {
+    await openResult({ guesses: [{ seq: 3, text: '추리', correct: true, closeness: 'CORRECT', reason: '추리 채점 근거 문장' }] })
+    await userEvent.click(await screen.findByRole('tab', { name: '기록' }))
+    expect(screen.getByText('판정 근거')).toBeTruthy()
+    expect(screen.getByText('추리 채점 근거 문장')).toBeTruthy()
+  })
+
   it('판정 근거가 없는 질문(예전 기록)에는 근거 칸을 두지 않는다', async () => {
     await openResult()
     await userEvent.click(await screen.findByRole('tab', { name: '기록' }))

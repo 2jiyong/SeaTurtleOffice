@@ -232,7 +232,7 @@ from events group by 1 order by 1;
 | 서버 전체 동시 판정 | 20건 | `LIMIT_MAX_IN_FLIGHT` | 503 "응시자가 다른 교신으로 바쁩니다. 잠시 뒤 다시 시도해 주세요." |
 
 - 0 이하로 두면 그 검사를 끈다. 힌트·포기·조회·초기화는 막지 않는다. 판정이 실패한 요청(`judge_error`, `timeout`, `conflict`)도 센다. `limited`는 세지 않는다.
-- 비용 = `(입력 − 캐시) × 2.0 + 캐시 × 0.1 + 출력 × 10.0`(100만 토큰당 달러, `gpt-6.1-terra` 우선 처리). AI 서버는 기본으로 `service_tier: priority`(Fast mode)를 보낸다(`OPENAI_SERVICE_TIER`, 비우면 표준 처리이고 단가는 1.0 / 0.05 / 5.0). `gpt-5-mini`는 2026-12-11에 OpenAI 지원이 끝나 OpenAI가 후속으로 권한 `gpt-6.1-terra`로 바꿨다. 모델이나 처리 등급을 바꾸면 `application.yml`의 `limits.price`와 `deploy/usage.sql`을 함께 고친다.
+- 비용 = `(입력 − 캐시) × 1.0 + 캐시 × 0.05 + 출력 × 5.0`(100만 토큰당 달러, `gpt-6.1-terra` 표준 처리). AI 서버는 기본으로 `service_tier`를 보내지 않는다(표준 처리). `OPENAI_SERVICE_TIER=priority`(Fast mode)로 하면 질문 판정이 0.5초쯤 빨라지고 단가는 2배(2.0 / 0.1 / 10.0)다(2026-12-12 측정). `gpt-5-mini`는 2026-12-11에 OpenAI 지원이 끝나 OpenAI가 후속으로 권한 `gpt-6.1-terra`로 바꿨다. 모델이나 처리 등급을 바꾸면 `application.yml`의 `limits.price`와 `deploy/usage.sql`을 함께 고친다.
   **하루 도중에 단가를 바꾸면 오늘 쓴 토큰 전체에 새 단가가 적용된다**(이벤트에 단가를 남기지 않는다). 모델은 자정 무렵에 바꾸는 편이 낫다.
 - 한도는 판정이 끝난 뒤 기록되는 이벤트로 센다. 한도 직전에 요청이 몰리면 그 순간 판정 중인 만큼(최대 `LIMIT_MAX_IN_FLIGHT`건) 넘을 수 있다.
 - 시간 초과로 응답을 잃은 판정과 OpenAI 자동 재시도 1회의 토큰은 예산에 들어가지 않는다(드물다). 최종 안전망은 OpenAI 충전 잔액이다.
@@ -245,8 +245,8 @@ from events group by 1 order by 1;
 
 ```sql
 -- 오늘(한국 시간) 쓴 판정 비용(달러)
-select sum((coalesce(input_tokens,0) - coalesce(cached_tokens,0)) * 2.0
-         + coalesce(cached_tokens,0) * 0.1 + coalesce(output_tokens,0) * 10.0) / 1e6 usd
+select sum((coalesce(input_tokens,0) - coalesce(cached_tokens,0)) * 1.0
+         + coalesce(cached_tokens,0) * 0.05 + coalesce(output_tokens,0) * 5.0) / 1e6 usd
 from events
 where type in ('question_asked', 'guess_submitted') and outcome <> 'limited'
   and at >= date_trunc('day', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul';

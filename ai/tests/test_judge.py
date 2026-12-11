@@ -286,8 +286,8 @@ def test_question_and_guess_use_their_own_effort():
     assert sent == ["minimal", "medium"]
 
 
-def test_service_tier_priority_by_default_and_can_be_turned_off():
-    # 응답 속도 때문에 기본은 우선 처리(priority). 비우면 보내지 않는다(표준 처리).
+def test_service_tier_standard_by_default_and_priority_can_be_turned_on():
+    # 기본은 표준 처리(service_tier를 보내지 않는다). priority로 바꾸면 그대로 보낸다.
     import asyncio
     from types import SimpleNamespace
 
@@ -295,7 +295,7 @@ def test_service_tier_priority_by_default_and_can_be_turned_off():
     from app.judges import OpenAiJudge
     from app.prompts import GUESS_SCHEMA, QUESTION_SCHEMA, Prompt
 
-    assert Settings(openai_api_key="test").openai_service_tier == "priority"
+    assert Settings(openai_api_key="test").openai_service_tier == ""
     for tier, expected in (("priority", "priority"), ("", None)):
         judge = OpenAiJudge(Settings(openai_api_key="test", openai_service_tier=tier))
         sent = []

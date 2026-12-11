@@ -47,8 +47,13 @@ fi
 
 extract_web "$VERSION"
 write_live "$TARGET" "$VERSION"
+if ! apply_caddy; then
+	echo "Caddy 전환이 실패했습니다. 운영 중인 ${LIVE}는 그대로입니다." >&2
+	if [[ $LIVE != none ]]; then write_live "$LIVE" "$(state_get "$(upper "$LIVE")_VERSION")"; fi
+	stop_color "$TARGET"
+	exit 1
+fi
 state_set CADDY_TAG "$CADDY_TAG"
-apply_caddy
 state_set "$(upper "$TARGET")_VERSION" "$VERSION"
 state_set LIVE "$TARGET"
 echo "전환 완료: 지금 운영 $TARGET($VERSION)"

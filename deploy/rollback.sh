@@ -33,7 +33,12 @@ if ! wait_ready "$PREV"; then
 fi
 extract_web "$PREV_VERSION"
 write_live "$PREV" "$PREV_VERSION"
-apply_caddy
+if ! apply_caddy; then
+	echo "Caddy 전환이 실패했습니다. 운영 중인 ${LIVE}는 그대로입니다." >&2
+	write_live "$LIVE" "$(state_get "$(upper "$LIVE")_VERSION")"
+	stop_color "$PREV"
+	exit 1
+fi
 state_set LIVE "$PREV"
 echo "전환 완료: 지금 운영 $PREV($PREV_VERSION). ${LIVE}를 끕니다."
 stop_color "$LIVE"

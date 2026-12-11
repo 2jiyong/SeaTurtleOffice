@@ -68,6 +68,7 @@ services:
   caddy:
     # 이미지는 Caddy와 요청 제한 플러그인뿐이다. 태그는 deploy/caddy/Dockerfile의 해시(deploy/lib.sh caddy_tag).
     image: ${IMAGE_PREFIX:-ghcr.io/2jiyong/seaturtle}-caddy:${CADDY_TAG:-none}
+    command: caddy run --config /etc/caddy/conf/Caddyfile --adapter caddyfile
     environment:
       SITE_DOMAIN: ${SITE_DOMAIN:?}
       APEX_DOMAIN: ${APEX_DOMAIN:?}
@@ -79,9 +80,10 @@ services:
     volumes:
       - caddy_data:/data
       - caddy_config:/config
-      # 설정은 이미지에 굽지 않는다. 바꾸면 caddy reload로 끊김 없이 반영된다.
-      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./deploy/caddy/maintenance.html:/maintenance-page/index.html:ro
+      # 설정(Caddyfile)과 점검 안내(maintenance.html)는 이미지에 굽지 않는다. 바꾸면 caddy reload로 끊김 없이 반영된다.
+      # 파일 하나가 아니라 폴더를 연결한다. 파일 하나만 연결하면 git pull이 그 파일을 새로 만들 때
+      # 컨테이너 쪽이 지워진 옛 파일에 묶여 reload가 "no such file"로 실패한다.
+      - ./deploy/caddy:/etc/caddy/conf:ro
       # 지금 운영 중인 색과 화면 버전(deploy/lib.sh write_live가 쓴다)
       - ./.deploy/live:/etc/caddy/live:ro
       # 화면 파일. 버전별 폴더와 모든 버전의 assets(deploy/lib.sh extract_web)

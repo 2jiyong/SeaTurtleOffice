@@ -141,16 +141,20 @@ write_live() { # 색 버전
 	mv "$tmp" "$STATE_DIR/live/live.caddy"
 }
 
-# 새 설정을 반영한다. 같은 Caddy 이미지가 돌고 있으면 reload(끊김 없음), 아니면 새로 만든다(잠깐 끊김).
+# 새 설정을 반영한다. Caddy 컨테이너의 compose 설정(이미지 포함)이 그대로면 reload(끊김 없음),
+# 바뀌었으면 새로 만든다(잠깐 끊김). 비교는 compose가 컨테이너에 붙이는 설정 해시로 한다.
 apply_caddy() {
-	local id image
+	local id running want have
 	id=$(compose ps -q caddy 2> /dev/null || true)
-	image=$([[ -n $id ]] && docker inspect -f '{{.Config.Image}}' "$id" 2> /dev/null || true)
-	if [[ -n $id && $image == "$IMAGE_PREFIX-caddy:$CADDY_TAG" ]] \
-		&& [[ $(docker inspect -f '{{.State.Running}}' "$id") == true ]]; then
-		compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+	want=$(compose config --hash caddy | awk '{print $2}')
+	if [[ -n $id ]]; then
+		have=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$id")
+		running=$(docker inspect -f '{{.State.Running}}' "$id")
+	fi
+	if [[ -n $id && ${running:-} == true && ${have:-} == "$want" ]]; then
+		compose exec -T caddy caddy reload --config /etc/caddy/conf/Caddyfile --adapter caddyfile
 	else
-		echo "Caddy를 새로 만듭니다(이미지 ${image:-없음} → $CADDY_TAG). 이때는 잠깐 끊깁니다."
+		echo "Caddy를 새로 만듭니다(설정이나 이미지가 바뀜). 이때는 잠깐 끊깁니다."
 		compose up -d --no-deps caddy
 	fi
 }

@@ -16,7 +16,7 @@ caddy_tag() {
 }
 
 # ---- 블루-그린 상태와 동작 ----
-# 상태 폴더 .deploy/(git 밖): state.env(LIVE, BLUE_VERSION, GREEN_VERSION, CADDY_TAG), live/live.caddy, caddy/(검사를 통과한 Caddy 설정), web/, lock, logs/
+# 상태 폴더 .deploy/(git 밖): state.env(LIVE, BLUE_VERSION, GREEN_VERSION, CADDY_TAG, 전환 중이면 PENDING), live/live.caddy, caddy/(검사를 통과한 Caddy 설정), web/, lock, logs/
 STATE_DIR=.deploy
 STATE_FILE=$STATE_DIR/state.env
 COMPOSE_PROJECT=sea-turtle-office-prod
@@ -137,8 +137,21 @@ extract_web() { # 버전
 		mv "$tmp" "$dir" || return 1
 		rm -rf "${old:-}"
 	fi
-	if [[ -d $dir/assets ]]; then cp -R "$dir/assets/." "$STATE_DIR/web/assets/" || return 1; fi
+	publish_assets "$dir/assets" || return 1
 	touch_assets "$1"
+}
+
+# 해시 붙은 파일을 공유 폴더에 더한다. 이미 있는 파일(같은 이름 = 같은 내용)은 덮어쓰지 않고,
+# 새 파일은 임시 이름으로 다 쓴 뒤 이름을 바꿔 공개한다(받는 중인 사용자가 반쯤 쓰인 파일을 받지 않게).
+publish_assets() { # 원본폴더
+	local f name dest=$STATE_DIR/web/assets
+	[[ -d $1 ]] || return 0
+	for f in "$1"/*; do
+		[[ -f $f ]] || continue
+		name=$(basename "$f")
+		[[ -e $dest/$name ]] && continue
+		cp "$f" "$dest/.tmp-$name" && mv "$dest/.tmp-$name" "$dest/$name" || return 1
+	done
 }
 
 # 그 버전이 쓰는 assets의 시각을 새로 해서 지울 대상(14일)에서 빠지게 한다.
@@ -248,17 +261,57 @@ caddy_alive() {
 	compose exec -T caddy wget -qO /dev/null http://127.0.0.1:2019/config/ > /dev/null 2>&1
 }
 
-# apply_caddy가 실패한 뒤: live.caddy를 운영 색으로 되돌리고, Caddy가 죽었을 때만 직전 이미지로 다시 띄운다.
-# Caddy가 살아 있으면 건드리지 않는다(reload가 실패하면 Caddy는 옛 설정으로 계속 돈다. 블루-그린 전 구성의 Caddy도 그대로 둔다).
-recover_caddy() { # 운영색 운영버전 직전caddy태그
-	[[ $1 != none ]] && write_live "$1" "$2"
-	caddy_alive && return 0
-	if [[ -z $3 ]]; then
-		echo "Caddy가 응답하지 않는데 되돌릴 직전 이미지가 없습니다. 직접 확인하세요." >&2
-		return 0
+# apply_caddy가 실패한 뒤: 설정을 운영 색으로 되돌려 다시 읽히고, Caddy가 죽었으면 직전 이미지로 다시 띄운다.
+# 돌려주는 값 0: Caddy가 대상 색으로 넘기지 않으니 대상 색을 꺼도 된다. 1: 아직 대상 색으로 넘기고 있어 끄면 안 된다.
+# (전환은 됐는데 확인만 실패한 경우, 운영 중인 색을 끄지 않기 위해서다.)
+recover_caddy() { # 운영색 운영버전 직전caddy태그 대상색
+	local i
+	if [[ $1 != none ]]; then
+		write_live "$1" "$2"
+		if caddy_alive; then
+			compose exec -T caddy caddy reload --config /etc/caddy/conf/Caddyfile --adapter caddyfile > /dev/null 2>&1 || true
+		fi
 	fi
-	echo "Caddy를 직전 이미지($3)와 설정으로 다시 띄웁니다." >&2
-	CADDY_TAG=$3 compose up -d --no-deps --force-recreate caddy || true
+	if ! caddy_alive; then
+		if [[ -n $3 ]]; then
+			echo "Caddy를 직전 이미지($3)와 설정으로 다시 띄웁니다." >&2
+			CADDY_TAG=$3 compose up -d --no-deps --force-recreate caddy || true
+			for i in 1 2 3 4 5 6 7 8 9 10; do caddy_alive && break; sleep 1; done
+		else
+			echo "Caddy가 응답하지 않는데 되돌릴 직전 이미지가 없습니다. 직접 확인하세요." >&2
+		fi
+	fi
+	[[ $(running_color) != "$4" ]]
+}
+
+# 지금 운영 색(LIVE)을 정한다. 상태 파일보다 Caddy가 실제로 넘기는 색이 진실이다.
+# 중단된 전환(PENDING="색:버전")은, Caddy가 그 색으로 넘기고 있으면 확정하고 아니면 버린다.
+# Caddy가 떠 있는데 물어볼 수 없으면 멈춘다(처음 배포로 착각해 운영 중인 색을 다시 만들지 않게).
+sync_live() {
+	local id running pending pcolor pver
+	id=$(compose ps -q caddy 2> /dev/null || true)
+	running=$(running_color)
+	if [[ -n $id && $(docker inspect -f '{{.State.Running}}' "$id" 2> /dev/null) == true ]] && ! caddy_alive; then
+		echo "Caddy가 떠 있는데 관리 API에 묻지 못해 운영 중인 색을 알 수 없습니다. 바꾼 것은 없습니다." >&2
+		return 1
+	fi
+	pending=$(state_get PENDING)
+	if [[ -n $pending ]]; then
+		pcolor=${pending%%:*}
+		pver=${pending#*:}
+		if [[ $running == "$pcolor" ]]; then
+			echo "중단된 전환($pcolor $pver)이 이미 반영돼 있어 확정합니다."
+			state_set "$(upper "$pcolor")_VERSION" "$pver"
+		fi
+		state_set PENDING ""
+	fi
+	LIVE=$(state_get LIVE)
+	LIVE=${LIVE:-none}
+	if [[ -n $running && $running != "$LIVE" ]]; then
+		echo "상태 파일(LIVE=$LIVE)과 Caddy가 넘기는 색($running)이 달라 Caddy 쪽을 따릅니다."
+		LIVE=$running
+		state_set LIVE "$LIVE"
+	fi
 }
 
 # 백엔드를 먼저 끈다(진행 중 판정을 끝냄). AI를 먼저 끄면 그 판정이 끊긴다.

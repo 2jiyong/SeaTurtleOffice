@@ -9,13 +9,7 @@ trap '' HUP
 prepare_state_dir
 lock_acquire
 
-LIVE=$(state_get LIVE)
-RUNNING=$(running_color)
-if [[ -n $RUNNING && $RUNNING != "$LIVE" ]]; then
-	echo "상태 파일(LIVE=$LIVE)과 Caddy가 넘기는 색($RUNNING)이 달라 Caddy 쪽을 따릅니다."
-	LIVE=$RUNNING
-	state_set LIVE "$LIVE"
-fi
+sync_live
 if [[ -z $LIVE || $LIVE == none ]]; then
 	echo "운영 중인 색이 없습니다. 되돌릴 수 없습니다." >&2
 	exit 1
@@ -45,8 +39,11 @@ fi
 write_live "$PREV" "$PREV_VERSION"
 if ! apply_caddy "$PREV" keep; then
 	echo "Caddy 전환이 실패했습니다. 운영 중인 ${LIVE}로 되돌립니다." >&2
-	recover_caddy "$LIVE" "$(state_get "$(upper "$LIVE")_VERSION")" "$CADDY_TAG"
-	stop_color "$PREV"
+	if recover_caddy "$LIVE" "$(state_get "$(upper "$LIVE")_VERSION")" "$CADDY_TAG" "$PREV"; then
+		stop_color "$PREV"
+	else
+		echo "Caddy가 아직 ${PREV}로 넘기고 있어 ${PREV}를 끄지 않습니다. 두 색이 함께 돕니다. 확인하세요." >&2
+	fi
 	exit 1
 fi
 state_set LIVE "$PREV"

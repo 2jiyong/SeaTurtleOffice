@@ -30,21 +30,20 @@ if [[ -n ${EXPECT_VERSION:-} && $VERSION != "$EXPECT_VERSION" ]]; then
 fi
 CADDY_TAG=$(caddy_tag)
 PREV_CADDY_TAG=$(state_get CADDY_TAG)
-LIVE=$(state_get LIVE)
-LIVE=${LIVE:-none}
-# 상태 파일보다 Caddy가 실제로 넘기는 색이 진실이다(전환 직후 배포가 죽어 상태를 못 쓴 경우를 바로잡는다).
-RUNNING=$(running_color)
-if [[ -n $RUNNING && $RUNNING != "$LIVE" ]]; then
-	echo "상태 파일(LIVE=$LIVE)과 Caddy가 넘기는 색($RUNNING)이 달라 Caddy 쪽을 따릅니다."
-	LIVE=$RUNNING
-	state_set LIVE "$LIVE"
-fi
+sync_live
 LIVE_VERSION=$( [[ $LIVE != none ]] && state_get "$(upper "$LIVE")_VERSION" || true)
 TARGET=$(other_color "$LIVE")
 
 # 이미 운영 중인 버전을 다시 올리면 반대 색(직전 정상 버전)을 덮어써 되돌릴 곳이 사라진다. 확인만 하고 끝낸다.
 if [[ $VERSION == "$LIVE_VERSION" && -z ${FORCE:-} ]]; then
 	echo "${VERSION}은 이미 운영 중입니다($LIVE). 확인만 합니다. 반대 색에 다시 올리려면 FORCE=1."
+	# 운영 색이 꺼져 있으면(점검 중에 멈춘 경우 등) 켜고 준비를 확인한다.
+	compose up -d --no-deps "ai-$LIVE" "backend-$LIVE"
+	if ! wait_ready "$LIVE"; then
+		echo "운영 중인 ${LIVE}가 준비되지 않았습니다." >&2
+		compose logs --tail 50 "backend-$LIVE" >&2 || true
+		exit 1
+	fi
 	# 전환 직후 중단된 배포였다면 옛 색이 아직 돌고 있다. 마저 끈다.
 	if [[ -n $(compose ps -q "backend-$TARGET" 2> /dev/null) ]]; then
 		echo "${TARGET}가 아직 돌고 있어 끕니다(중단된 배포의 마무리)."
@@ -81,18 +80,21 @@ if ! extract_web "$VERSION"; then
 	stop_color "$TARGET"
 	exit 1
 fi
-# 전환하기 전에 대상 색의 버전을 먼저 적는다. 전환 직후 중단돼도 다음 실행이 Caddy가 넘기는 색과 이 값으로
-# "이미 운영 중"을 알아보고, 반대 색(직전 버전)을 덮어쓰지 않는다.
-TARGET_PREV_VERSION=$(state_get "$(upper "$TARGET")_VERSION")
-state_set "$(upper "$TARGET")_VERSION" "$VERSION"
+# 전환 중이라고 먼저 적는다. 전환 직후 중단되면 다음 실행(sync_live)이 Caddy가 넘기는 색과 맞춰 확정하거나 버린다.
+state_set PENDING "$TARGET:$VERSION"
 write_live "$TARGET" "$VERSION"
 if ! apply_caddy "$TARGET"; then
 	echo "Caddy 전환이 실패했습니다. 운영 중인 ${LIVE}로 되돌립니다." >&2
-	recover_caddy "$LIVE" "$LIVE_VERSION" "$PREV_CADDY_TAG"
-	stop_color "$TARGET"
-	state_set "$(upper "$TARGET")_VERSION" "$TARGET_PREV_VERSION"
+	if recover_caddy "$LIVE" "$LIVE_VERSION" "$PREV_CADDY_TAG" "$TARGET"; then
+		stop_color "$TARGET"
+		state_set PENDING ""
+	else
+		echo "Caddy가 아직 ${TARGET}로 넘기고 있어 ${TARGET}를 끄지 않습니다. 두 색이 함께 돕니다. 확인한 뒤 다시 배포하세요." >&2
+	fi
 	exit 1
 fi
+state_set "$(upper "$TARGET")_VERSION" "$VERSION"
+state_set PENDING ""
 state_set CADDY_TAG "$CADDY_TAG"
 state_set LIVE "$TARGET"
 echo "전환 완료: 지금 운영 $TARGET($VERSION)"

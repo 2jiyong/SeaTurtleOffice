@@ -5,7 +5,7 @@ difficulty: hard
 era: [all]
 works: [limbus]
 uses: [technology.chung, wing.h-corp, technology.hwan, wing.h-corp.heishou.pill, technology.hwan.life-insurance]
-updated: 2026-12-08
+updated: 2026-12-12
 ---
 
 ## 문제
@@ -92,4 +92,4 @@ H사의 기술 중 하나인 충은 사람을 재료로 만든 벌레로, 그 �
 ## 힌트
 1. 남자는 H사의 기술을 사용하여 금고의 비밀번호를 알아냈다.
 2. 금고 안에는 돈과 함께, 죽은 금고 주인이 결혼기념일에 아내를 주려고 몰래 준비한 반지 상자가 있었다.
-3. 그 집에 사는 여자는 금고 주인의 아내이며, 매년 선물이 도착하는 날은 주인과 아내의 특별한 기념일이다.
+3. 남자가 여자에게 품은 마음은 단순한 죄책감만은 아니다.
